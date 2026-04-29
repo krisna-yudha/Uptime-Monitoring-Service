@@ -653,7 +653,7 @@ async function testChannel() {
     const response = await api.notificationChannels.test(editingChannel.value.id)
     
     if (response.data.success) {
-      showNotif('Notifikasi test berhasil dikirim! Periksa Discord channel Anda.', 'success')
+      showNotif('Notifikasi test berhasil dikirim! Periksa  Bot channel Anda.', 'success')
     } else {
       showNotif(response.data.message || 'Gagal mengirim notifikasi test', 'error')
     }
