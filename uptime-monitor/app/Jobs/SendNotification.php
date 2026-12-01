@@ -19,7 +19,7 @@ class SendNotification implements ShouldQueue
     use Queueable;
 
     /**
-     * The number of times the job may be attempted.
+     * The number of times the job may be attempteds.
      *
      * @var int
      */
