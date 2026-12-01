@@ -439,6 +439,10 @@ class TelegramWebhookController extends Controller
                 $query->where('status', 'open');
                 $filterText = 'Open';
                 break;
+            case 'pending':
+                $query->whereIn('status', ['pending', 'investigating']);
+                $filterText = 'Ditangani (Pending)';
+                break;
             case 'resolved':
                 $query->where('status', 'resolved');
                 $filterText = 'Resolved';
@@ -466,6 +470,13 @@ class TelegramWebhookController extends Controller
             return;
         }
 
+        $escapeMd = function (?string $text): string {
+            if ($text === null) {
+                return '';
+            }
+            return str_replace(['_', '*', '`', '['], ['\\_', '\\*', '\\`', '\\['], $text);
+        };
+
         $message = "╔══════════════════════════╗\n";
         $message .= "║   🚨 *INCIDENT REPORT*    ║\n";
         $message .= "╚══════════════════════════╝\n\n";
@@ -477,31 +488,54 @@ class TelegramWebhookController extends Controller
 
         foreach ($incidents as $index => $incident) {
             $num = $index + 1;
-            $status = $incident->status === 'open' ? '🔴' : '✅';
+            $incStatus = $incident->status ?: 'open';
+            $statusEmoji = match ($incStatus) {
+                'open' => '🔴 DOWN',
+                'pending', 'investigating' => '🟡 DITANGANI',
+                'resolved' => '✅ SELESAI',
+                default => '⚪ ' . strtoupper($incStatus),
+            };
             $startedAt = \Carbon\Carbon::parse($incident->started_at);
-            $group = $incident->monitor->group_name ?? 'Uncategorized';
-            
-            $message .= "*{$num}.* {$status} *{$incident->monitor->name}*\n";
-            $message .= "   📁 {$group}\n";
+            $monitorName = $escapeMd($incident->monitor?->name ?? "Monitor #{$incident->monitor_id}");
+            $group = $escapeMd($incident->monitor?->group_name ?? 'Uncategorized');
+            $target = $escapeMd($incident->monitor?->target ?? '-');
+            $type = strtoupper((string) ($incident->monitor?->type ?? 'http'));
+
+            $message .= "*{$num}.* {$statusEmoji} — *{$monitorName}* (`#{$incident->id}`)\n";
+            $message .= "   📁 {$group} | 🔧 {$type}\n";
+            $message .= "   🎯 `{$target}`\n";
             $message .= "   📅 {$startedAt->format('d/m H:i')}";
             
-            if ($incident->resolved_at) {
-                $resolvedAt = \Carbon\Carbon::parse($incident->resolved_at);
+            $resolvedAtRaw = $incident->ended_at ?? $incident->resolved_at ?? null;
+            if ($resolvedAtRaw) {
+                $resolvedAt = \Carbon\Carbon::parse($resolvedAtRaw);
                 $duration = $startedAt->diff($resolvedAt);
                 
-                if ($duration->h > 0) {
+                if ($duration->days > 0) {
+                    $durationText = "{$duration->days}h {$duration->h}j {$duration->i}m";
+                } elseif ($duration->h > 0) {
                     $durationText = "{$duration->h}j {$duration->i}m";
                 } elseif ($duration->i > 0) {
-                    $durationText = "{$duration->i}m";
+                    $durationText = "{$duration->i}m {$duration->s}s";
                 } else {
                     $durationText = "{$duration->s}s";
                 }
                 
-                $message .= " - " . $resolvedAt->format('H:i');
+                $message .= " → " . $resolvedAt->format('d/m H:i');
                 $message .= " (⏱️ {$durationText})\n";
             } else {
                 $downtime = $startedAt->diffForHumans(null, true);
-                $message .= " (⚠️ {$downtime})\n";
+                $message .= " (⏳ Berlangsung: {$downtime})\n";
+            }
+
+            if ($incident->acknowledged_by) {
+                $message .= "   👤 PIC: " . $escapeMd($incident->acknowledged_by) . "\n";
+            }
+
+            $reason = $incident->description ?: $incident->monitor?->error_message ?: $incident->monitor?->last_error;
+            if ($reason) {
+                $shortReason = \Illuminate\Support\Str::limit(trim($reason), 110);
+                $message .= "   ❗ " . $escapeMd($shortReason) . "\n";
             }
             
             $message .= "\n";
@@ -512,6 +546,7 @@ class TelegramWebhookController extends Controller
         
         $message .= "🔍 *Available Filters:*\n";
         $message .= "`/incidents open` - Open only\n";
+        $message .= "`/incidents pending` - Ditangani only\n";
         $message .= "`/incidents resolved` - Resolved only\n";
         $message .= "`/incidents today` - Today only\n";
         $message .= "`/incidents week` - This week";
@@ -520,6 +555,7 @@ class TelegramWebhookController extends Controller
             'inline_keyboard' => [
                 [
                     ['text' => '🔴 Open', 'callback_data' => 'incidents:open'],
+                    ['text' => '🟡 Ditangani', 'callback_data' => 'incidents:pending'],
                     ['text' => '✅ Resolved', 'callback_data' => 'incidents:resolved'],
                 ],
                 [
@@ -527,7 +563,7 @@ class TelegramWebhookController extends Controller
                     ['text' => '📆 This Week', 'callback_data' => 'incidents:week'],
                 ],
                 [
-                    ['text' => '📋 All', 'callback_data' => 'incidents:'],
+                    ['text' => '📋 All', 'callback_data' => 'incidents:all'],
                     ['text' => '🔄 Refresh', 'callback_data' => 'incidents:' . strtolower(trim($filter))],
                 ],
             ]

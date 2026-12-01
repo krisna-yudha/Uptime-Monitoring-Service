@@ -214,10 +214,16 @@ class NotificationChannelController extends Controller
      */
     private function sendTestNotification(NotificationChannel $channel): void
     {
+        $nowFormatted = now()->format('d M Y, H:i:s') . ' WIB';
+        $appName = config('app.name', 'Uptime Monitor');
+        $env = strtoupper((string) config('app.env', 'production'));
+
         $message = [
             'title' => '🧪 Test Notification',
-            'message' => "This is a test notification from your Uptime Monitor\n\n" .
-                       "⏰ **Test Time:** " . now()->format('Y-m-d H:i:s') . "\n" .
+            'message' => "This is a test notification from **{$appName}**\n\n" .
+                       "📣 **Channel:** {$channel->name}\n" .
+                       "🌐 **Environment:** {$env}\n" .
+                       "⏰ **Test Time:** {$nowFormatted}\n" .
                        "✅ If you receive this, notifications are working correctly!",
             'color' => '#3742fa',
             'timestamp' => now()->toISOString(),
@@ -251,13 +257,30 @@ class NotificationChannelController extends Controller
             throw new \Exception("Telegram bot token or chat ID not configured");
         }
 
+        $e = fn (?string $val) => htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $appName = $e(config('app.name', 'Uptime Monitor'));
+        $env = $e(strtoupper((string) config('app.env', 'production')));
+        $nowFormatted = now()->format('d M Y, H:i:s') . ' WIB';
+
+        $telegramHtml = "🧪 <b>TEST NOTIFIKASI TELEGRAM</b>\n" .
+            "━━━━━━━━━━━━━━━━━━━━━━\n" .
+            "🏷️ <b>Channel:</b> {$e($channel->name)} (<code>#{$channel->id}</code>)\n" .
+            "🆔 <b>Chat ID:</b> <code>{$e((string) $chatId)}</code>\n" .
+            "⚙️ <b>Sistem:</b> {$appName} ({$env})\n" .
+            "⏰ <b>Waktu Test:</b> {$nowFormatted}\n\n" .
+            "📋 <b>Jenis Alert Aktif:</b>\n" .
+            "• 🚨 Monitor Down (beserta HTTP status, latency &amp; error)\n" .
+            "• 🆘 Critical Outage (eskalasi kegagalan beruntun)\n" .
+            "• ✅ Monitor Recovered (durasi downtime &amp; uptime 24 jam)\n\n" .
+            "✅ Koneksi bot Telegram berhasil dan siap menerima alert real-time!";
+
         $response = Http::withOptions([
             'verify' => false, // Disable SSL verification for local development
         ])->timeout(30)
             ->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
                 'chat_id' => $chatId,
-                'text' => $message['message'],
-                'parse_mode' => 'Markdown',
+                'text' => $telegramHtml,
+                'parse_mode' => 'HTML',
                 'disable_web_page_preview' => true,
             ]);
 
