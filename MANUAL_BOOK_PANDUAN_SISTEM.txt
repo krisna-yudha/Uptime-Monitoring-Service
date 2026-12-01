@@ -1,0 +1,656 @@
+================================================================================
+                    MANUAL BOOK & PANDUAN PENGGUNA SISTEM
+                         UPTIME MONITORING SERVICE
+================================================================================
+Versi Dokumen     : 1.0.0
+Tanggal Rilis     : 2026-09-28
+Kategori          : Panduan Operasional, Teknis, dan Pemeliharaan Sistem
+Arsitektur        : Laravel 11 (Backend) + Vue.js 3 / Vite (Frontend) + PostgreSQL
+================================================================================
+
+DAFTAR ISI
+--------------------------------------------------------------------------------
+1.  PENDAHULUAN & PROFIL SISTEM
+    1.1. Gambaran Umum Sistem
+    1.2. Tujuan dan Manfaat Sistem
+    1.3. Arsitektur Teknologi (Tech Stack)
+    1.4. Matriks Peran & Hak Akses Pengguna (Role Matrix)
+
+2.  ARSITEKTUR & MEKANISME KERJA SISTEM
+    2.1. Siklus Pengecekan Monitor (Lifecycle Check)
+    2.2. Dual Queue Worker & Observer Instan
+    2.3. Protokol Pemantauan yang Didukung
+    2.4. Tingkat Prioritas & Interval Pengecekan
+    2.5. Mekanisme Retry & Deteksi Gangguan
+    2.6. Alur Eskalasi Critical Alert (20x Failure)
+    2.7. Multi-Tier Data Retention & Aggregation System
+    2.8. Sistem Notifikasi Multi-Channel & Webhook
+
+3.  PANDUAN INSTALASI & MENJALANKAN SISTEM
+    3.1. Prasyarat Perangkat Keras & Perangkat Lunak
+    3.2. Konfigurasi Backend (.env) & Database
+    3.3. Konfigurasi Frontend (.env)
+    3.4. Menjalankan di Lingkungan Pengembangan (Windows/XAMPP)
+    3.5. Menjalankan di Lingkungan Produksi (Linux/Supervisor/Cron)
+
+4.  PANDUAN PENGGUNAAN APLIKASI WEB (FRONTEND USER MANUAL)
+    4.1. Akses Halaman Publik (Public Status Page)
+    4.2. Autentikasi: Login, Logout, dan Session Token
+    4.3. Menu Dashboard: Membaca Metrik & Visualisasi
+    4.4. Menu Monitors: Manajemen Layanan Pemantauan
+         4.4.1. Membuat Monitor Baru (Step-by-step per Tipe)
+         4.4.2. Mengatur Prioritas, Timeout, dan Retries
+         4.4.3. Mengelompokkan Monitor (Grouping)
+         4.4.4. Menghubungkan Channel Notifikasi
+         4.4.5. Melihat Detail Monitor, Grafik, & Log Cek
+         4.4.6. Fitur Pause, Resume, dan Trigger Check Manual
+         4.4.7. Bulk Action (Operasi Massal)
+    4.5. Menu Incidents: Penanganan & Pelacakan Gangguan
+         4.5.1. Melihat Daftar & Status Insiden (Open, Pending, Resolved)
+         4.5.2. Mengakui Insiden (Acknowledge)
+         4.5.3. Investigasi & Penambahan Catatan (Notes)
+         4.5.4. Menyelesaikan Insiden (Mark as Done / Resolve)
+         4.5.5. Memeriksa Riwayat Audit (Alert Log)
+    4.6. Menu Notification Channels: Integrasi Saluran Notifikasi
+         4.6.1. Setup Telegram Bot & Webhook
+         4.6.2. Setup Discord Webhook
+         4.6.3. Setup Slack Webhook
+         4.6.4. Setup Generic Webhook
+         4.6.5. Fitur Test Notifikasi & Toggle Enable/Disable
+    4.7. Menu Logs: Audit Trail & Monitoring History
+         4.7.1. Filter Log Real-time
+         4.7.2. Ekspor Log Monitoring
+    4.8. Menu Settings: Agregasi & Kebijakan Retensi Data
+         4.8.1. Konfigurasi Auto-Aggregation
+         4.8.2. Mengatur Umur Retensi Data (Raw vs Aggregated)
+         4.8.3. Eksekusi Agregasi Manual
+         4.8.4. Eksekusi Pembersihan Data (Dry Run vs Real Cleanup)
+    4.9. Menu Users (Khusus Role Admin): Manajemen Pengguna
+         4.9.1. Menambah Pengguna Baru
+         4.9.2. Mengubah Profil & Role Pengguna
+         4.9.3. Menghapus Pengguna
+
+5.  PANDUAN LENGKAP BOT TELEGRAM INTERAKTIF (2-WAY BOT)
+    5.1. Cara Menghubungkan Akun/Grup ke Telegram Bot
+    5.2. Daftar Perintah Bot (Commands Reference)
+    5.3. Navigasi Melalui Tombol Inline (Interactive Keyboard)
+    5.4. Contoh Format Pesan Notifikasi Alert
+
+6.  STRUKTUR DATABASE & REFERENSI API
+    6.1. Skema Database Utama (ERD Summary)
+    6.2. Daftar Endpoint RESTful API
+
+7.  PEMELIHARAAN SISTEM, TROUBLESHOOTING & FAQ
+    7.1. Daftar Perintah Artisan Penting
+    7.2. Penanganan Masalah: Log Monitor Baru Tidak Muncul
+    7.3. Penanganan Masalah: Antrean (Jobs) Menumpuk di Database
+    7.4. Penanganan Masalah: Notifikasi Tidak Terkirim
+    7.5. Penanganan Masalah: CORS Error & Connection Refused
+    7.6. Penanganan Masalah: Batas Memori Worker (Memory Exhaustion)
+================================================================================
+
+
+================================================================================
+1. PENDAHULUAN & PROFIL SISTEM
+================================================================================
+
+1.1. GAMBARAN UMUM SISTEM
+Uptime Monitoring Service adalah platform pemantauan ketersediaan (uptime), latensi,
+kesehatan protokol jaringan, masa aktif sertifikat SSL, dan stabilitas cron job
+secara real-time. Sistem ini dilengkapi dengan mesin pelaporan insiden otomatis,
+antrean berprioritas ganda, dan notifikasi multi-saluran ke Telegram, Discord,
+Slack, dan Webhook kustom.
+
+1.2. TUJUAN DAN MANFAAT SISTEM
+- Memberikan visibilitas 24/7 terhadap seluruh infrastruktur server, API, dan website.
+- Meminimalkan Mean Time to Detection (MTTD) dan Mean Time to Resolution (MTTR).
+- Memberikan alert cepat (dalam hitungan detik) saat terjadi penurunan performa/down.
+- Menyediakan riwayat insiden dan log audit yang transparan bagi tim engineering.
+- Menghemat kapasitas penyimpanan database hingga 97% melalui multi-tier data aggregation.
+
+1.3. ARSITEKTUR TEKNOLOGI (TECH STACK)
+A. Frontend:
+   - Framework        : Vue.js 3 (Composition API dengan <script setup>)
+   - Build Tool       : Vite
+   - State Management : Pinia Store (auth store, state persist)
+   - Routing          : Vue Router 4 (Navigation Guards & Role-based Access)
+   - Visualisasi      : Chart.js untuk grafik uptime dan response time
+   - Styling          : Vanilla CSS responsif (Modern UI Dark/Light Theme & Glassmorphism)
+   - Komunikasi API   : Axios Client dengan Auto Token Injection & Interceptors
+
+B. Backend:
+   - Framework        : Laravel 11 (PHP 8.2+)
+   - Basis Data       : PostgreSQL 14+ / MySQL kompatibel
+   - Antrean (Queue)  : Laravel Queue Driver (Database Queue)
+   - Autentikasi      : JWT (JSON Web Token) / Sanctum Stateless Token
+   - Event Handling   : Eloquent Observers (MonitorObserver untuk auto-dispatch)
+   - Task Scheduling  : Laravel Console Scheduler & Custom Worker Daemons
+
+C. Infrastruktur & Integrasi:
+   - Notifikasi       : Telegram Bot API (Webhook & Long Polling), Discord, Slack, HTTP Webhooks
+   - Orkestrasi Windows: Batch Scripts (.bat) teroptimasi & Windows Task Scheduler
+   - Orkestrasi Linux  : Supervisor Daemon Configuration & Linux Crontab
+   - Infrastructure as Code (IaC): Terraform Scripts
+
+1.4. MATRIKS PERAN & HAK AKSES PENGGUNA (ROLE MATRIX)
+-----------------------------------------------------------------------------------------
+Fitur / Modul                 | Guest (Publik) | User (Operator) | Admin (Superuser)
+-----------------------------------------------------------------------------------------
+Lihat Status Page Publik      |      YA        |       YA        |       YA
+Login ke Aplikasi Dashboard   |     TIDAK      |       YA        |       YA
+Melihat Statistik Dashboard   |     TIDAK      |       YA        |       YA
+CRUD Data Monitor             |     TIDAK      |       YA        |       YA
+Trigger Manual Check Monitor  |     TIDAK      |       YA        |       YA
+Pause / Resume Monitor        |     TIDAK      |       YA        |       YA
+Manajemen Channel Notifikasi  |     TIDAK      |       YA        |       YA
+Acknowledge & Resolve Incident|     TIDAK      |       YA        |       YA
+Tambah Catatan Insiden        |     TIDAK      |       YA        |       YA
+Melihat Log Sistem & Monitor  |     TIDAK      |       YA        |       YA
+Atur Data Retention/Agregasi  |     TIDAK      |       YA        |       YA
+Manajemen Pengguna (CRUD User)|     TIDAK      |      TIDAK      |       YA
+Kelola Role Akses User        |     TIDAK      |      TIDAK      |       YA
+-----------------------------------------------------------------------------------------
+
+
+================================================================================
+2. ARSITEKTUR & MEKANISME KERJA SISTEM
+================================================================================
+
+2.1. SIKLUS PENGECEKAN MONITOR (LIFECYCLE CHECK)
+1. Pemicuan (Triggering):
+   - Monitor dijadwalkan berdasarkan `interval_seconds` atau dipicu langsung oleh MonitorObserver saat baru dibuat/diaktifkan kembali.
+2. Pengiriman Job ke Antrean:
+   - Job `ProcessMonitorCheck` dimasukkan ke dalam queue.
+3. Eksekusi Pengecekan oleh Worker:
+   - Worker mengeksekusi protocol-specific checker (HTTP client, Ping socket, TCP connection, SSL check).
+4. Evaluasi Respons & Validasi:
+   - Memeriksa response code (misal 200 OK), batas timeout, keberadaan kata kunci, atau kecocokan sertifikat SSL.
+5. Pencatatan Metrik & Log:
+   - Menyimpan hasil ke tabel `monitor_checks` dan `monitoring_logs`.
+6. Transisi Status & Manajemen Insiden:
+   - Jika status berubah (UP -> DOWN atau DOWN -> UP), sistem memperbarui record `incidents` dan mendispatch job `SendNotification`.
+
+2.2. DUAL QUEUE WORKER & OBSERVER INSTAN
+Untuk mencegah antrean macet ketika jumlah monitor bertambah besar, sistem menerapkan pemisahan antrean:
+1. Priority Queue (`monitor-checks-priority`):
+   - Dikhususkan untuk monitor yang baru dibuat, monitor yang baru di-unpause, atau pemeriksaan status mendesak.
+   - Dijalankan dengan parameter `--sleep=1` sehingga hasil pengecekan muncul dalam 2-5 detik di layar.
+2. Regular Queue (`monitor-checks`):
+   - Dikhususkan untuk pengecekan berkala (rutin) yang sudah berjalan stabil.
+   - Dijalankan dengan parameter `--sleep=3`.
+3. Notifications Queue (`notifications`):
+   - Khusus menangani pengiriman pesan ke webhook pihak ketiga sehingga latensi jaringan eksternal tidak memperlambat antrean pengecekan.
+
+2.3. PROTOKOL PEMANTAUAN YANG DIDUKUNG
+1. HTTP / HTTPS:
+   - Memeriksa ketersediaan endpoint web, status code HTTP (2xx, 3xx), request method (GET/POST/HEAD), custom headers, dan SSL handshake.
+2. PING (ICMP):
+   - Mengirim paket ICMP echo ke host/IP target untuk mengukur round-trip latency dan packet loss.
+3. PORT (TCP Connection):
+   - Membuka soket TCP ke nomor port tertentu (misal: 3306 MySQL, 5432 PostgreSQL, 22 SSH, 8080 Web) untuk memvalidasi apakah daemon layanan aktif.
+4. SSL CERTIFICATE:
+   - Menganalisis sertifikat X.509 pada host target, mencatat nama penerbit (issuer), tanggal kedaluwarsa, dan menghitung sisa hari validitas.
+5. KEYWORD:
+   - Memindai body respons HTTP untuk memastikan kata kunci yang diharapkan muncul (Keyword Exists) atau tidak muncul (Keyword Missing).
+6. HEARTBEAT / PUSH MONITOR:
+   - Pemantauan berbasis reverse-check. Server target (misal cron job / backup script) wajib memanggil endpoint HTTP POST dengan `heartbeat_key` secara berkala. Jika dalam durasi tertentu tidak ada request, sistem menandai layanan DOWN.
+
+2.4. TINGKAT PRIORITAS & INTERVAL PENGECEKAN
+Setiap monitor dapat diatur tingkat prioritasnya:
+- Priority 1 (Critical) : Interval pengecekan 1-10 detik (Pemantauan real-time layanan inti)
+- Priority 2 (High)     : Interval pengecekan 60 detik / 1 menit
+- Priority 3 (Medium)   : Interval pengecekan 300 detik / 5 menit (Default standar)
+- Priority 4 (Low)      : Interval pengecekan 1800 detik / 30 menit
+- Priority 5 (Very Low) : Interval pengecekan 3600 detik / 1 jam
+
+2.5. MEKANISME RETRY & DETEKSI GANGGUAN
+- Sistem menerapkan perlindungan false-alarm melalui parameter `retries` (default: 3 kali).
+- Jika pada cek pertama gagal, status monitor masuk ke mode `validating`.
+- Jika kegagalan berulang hingga batas `retries`, status resmi dinyatakan `DOWN`, insiden baru dibuat di database, dan notifikasi alert dikirim ke channel.
+
+2.6. ALUR ESKALASI CRITICAL ALERT (20x CONSECUTIVE FAILURES)
+- Ketika monitor berada dalam status DOWN dan kegagalan berturut-turut mencapai 20 kali (`consecutive_failures >= 20`), sistem menaikkan derajat alarm menjadi **CRITICAL SERVICE OUTAGE**.
+- Notifikasi darurat khusus dikirimkan ke channel komunikasi.
+- Status insiden otomatis dinaikkan ke level investigasi darurat dengan catatan audit timestamp khusus.
+
+2.7. MULTI-TIER DATA RETENTION & AGGREGATION SYSTEM
+Sistem mencegah pembengkakan ukuran database dengan mengelompokkan data ke dalam tier:
+1. Raw Checks       : Data detail setiap detik/menit (disimpan 7 hari).
+2. Raw Logs         : Log aktivitas detail (disimpan 30 hari).
+3. Minute Aggregates: Data ringkasan per menit (disimpan 30 hari).
+4. Hour Aggregates  : Data ringkasan per jam (disimpan 90 hari).
+5. Day Aggregates   : Data tren harian jangka panjang (disimpan 1-2 tahun).
+Hasil: Mengurangi penggunaan disk database hingga 97% tanpa kehilangan riwayat SLA jangka panjang.
+
+2.8. SISTEM NOTIFIKASI MULTI-CHANNEL & WEBHOOK
+- Mendukung integrasi simultan ke berbagai saluran komunikasi.
+- Satu monitor dapat dipetakan ke lebih dari satu saluran notifikasi.
+- Dilengkapi template Markdown dan Discord Embed berwarna dinamis (Hijau = Pulih, Merah = Down, Oranye = Peringatan).
+
+
+================================================================================
+3. PANDUAN INSTALASI & MENJALANKAN SISTEM
+================================================================================
+
+3.1. PRASYARAT PERANGKAT KERAS & PERANGKAT LUNAK
+- Sistem Operasi : Windows 10/11, Windows Server, atau Linux (Ubuntu 20.04/22.04/Debian)
+- PHP            : Versi 8.2 atau lebih baru (Ekstensi: pdo_pgsql / pdo_mysql, curl, mbstring, openssl, sockets)
+- Database       : PostgreSQL 14+ (disarankan) atau MySQL 8.0+
+- Node.js        : Versi 18+ (disarankan Node 20 LTS atau 22 LTS)
+- Package Manager: Composer (PHP) & NPM (Node.js)
+
+3.2. KONFIGURASI BACKEND (.env) & DATABASE
+1. Masuk ke direktori backend:
+   cd uptime-monitor
+2. Salin template konfigurasi:
+   cp .env.example .env
+3. Sesuaikan parameter koneksi database di file `.env`:
+   DB_CONNECTION=pgsql
+   DB_HOST=127.0.0.1
+   DB_PORT=5432
+   DB_DATABASE=uptime_db
+   DB_USERNAME=postgres
+   DB_PASSWORD=rahasia
+   QUEUE_CONNECTION=database
+4. Pasang dependensi dan generate app key:
+   composer install
+   php artisan key:generate
+   php artisan jwt:secret
+5. Jalankan migrasi dan seeder database:
+   php artisan migrate --seed
+
+3.3. KONFIGURASI FRONTEND (.env)
+1. Masuk ke direktori frontend:
+   cd uptime-frontend
+2. Pastikan file `.env` mengarah ke endpoint backend API:
+   VITE_API_BASE_URL=http://localhost:8000/api
+3. Pasang dependensi JavaScript:
+   npm install
+
+3.4. MENJALANKAN DI LINGKUNGAN PENGEMBANGAN (WINDOWS/XAMPP)
+Cara Termudah (One-Click Start):
+1. Buka folder `uptime-monitor`.
+2. Klik ganda atau jalankan file `start-monitoring.bat` atau `start-optimized-workers.bat`.
+3. Script otomatis membuka terminal terpisah:
+   - Window 1: Laravel API Server (`http://localhost:8000`)
+   - Window 2: Priority Queue Worker (`--queue=monitor-checks-priority`)
+   - Window 3: Regular Queue Worker (`--queue=monitor-checks`)
+   - Window 4: Notification Queue Worker (`--queue=notifications`)
+   - Window 5: Frontend Vite Server (`http://localhost:5173`)
+4. Akses antarmuka web melalui browser: `http://localhost:5173`
+
+3.5. MENJALANKAN DI LINGKUNGAN PRODUKSI (LINUX/SUPERVISOR/CRON)
+1. Salin konfigurasi Supervisor:
+   sudo cp supervisor-optimized.conf /etc/supervisor/conf.d/uptime-monitor.conf
+2. Perbarui konfigurasi path aplikasi di file tersebut:
+   sudo nano /etc/supervisor/conf.d/uptime-monitor.conf
+3. Terapkan konfigurasi dan jalankan worker:
+   sudo supervisorctl reread
+   sudo supervisorctl update
+   sudo supervisorctl start uptime-monitor:*
+4. Pasang cron job untuk Laravel Scheduler (di `/etc/cron.d/uptime-monitor`):
+   * * * * * www-data php /path/to/uptime-monitor/artisan schedule:run >> /dev/null 2>&1
+
+
+================================================================================
+4. PANDUAN PENGGUNAAN APLIKASI WEB (FRONTEND USER MANUAL)
+================================================================================
+
+4.1. AKSES HALAMAN PUBLIK (PUBLIC STATUS PAGE)
+- URL: `http://localhost:5173/public`
+- Siapa saja (termasuk pengunjung tanpa akun) dapat melihat status kesehatan layanan yang disetel publik (`is_public = true`).
+- Menampilkan persentase uptime global, status aktif/gangguan, dan waktu pengecekan terakhir.
+
+4.2. AUTENTIKASI: LOGIN, LOGOUT, DAN SESSION TOKEN
+1. Buka URL: `http://localhost:5173/login`
+2. Masukkan Alamat Email dan Kata Sandi terdaftar.
+3. Klik tombol "Sign In".
+4. Sistem memvalidasi kredensial dan menyimpan token otorisasi ke storage lokal browser.
+5. Untuk keluar dari sistem, klik menu profil di pojok kanan atas lalu pilih "Logout". Token akan otomatis dicabut.
+
+4.3. MENU DASHBOARD: MEMBACA METRIK & VISUALISASI
+Setelah login, Anda akan diarahkan ke halaman Dashboard (`/dashboard`). Halaman ini memuat:
+- Kartu Ringkasan (Metric Cards):
+  * Total Monitors : Jumlah keseluruhan monitor yang terdaftar.
+  * Monitors UP    : Layanan yang beroperasi normal (ditandai warna hijau).
+  * Monitors DOWN  : Layanan yang mengalami gangguan/mati (ditandai warna merah).
+  * Validating     : Layanan yang sedang dalam tahap retry konfirmasi.
+  * Paused         : Layanan yang pemantauannya sedang dijeda sementara.
+- Grafik Uptime & Response Time:
+  * Grafik interaktif yang menampilkan rata-rata waktu tanggap (ms) dan persentase ketersediaan dalam kurun waktu 24 jam terakhir.
+- Daftar Quick Incidents:
+  * Menampilkan insiden aktif yang membutuhkan perhatian segera dari tim teknis.
+
+4.4. MENU MONITORS: MANAJEMEN LAYANAN PEMANTAUAN
+Akses melalui menu navigasi samping: "Monitors" (`/monitors`).
+
+4.4.1. MEMBUAT MONITOR BARU (STEP-BY-STEP PER TIPE)
+1. Klik tombol "+ Create Monitor" di pojok kanan atas.
+2. Lengkapi formulir dasar:
+   - Monitor Name : Nama pengenal layanan (misal: "Portal Pembayaran Utama").
+   - Group Name   : Kategori pengelompokan (misal: "Production Servers", "Payment Gateway").
+   - Priority     : Pilih tingkat urgensi (Critical 1s, High 1m, Medium 5m, Low 30m, Very Low 1h).
+3. Pilih Monitor Type:
+   A. Tipe HTTP / HTTPS:
+      - Target URL    : Masukkan URL lengkap (misal: `https://api.perusahaan.com/v1/health`).
+      - Request Method: GET, POST, atau HEAD.
+      - Expected Code : Kode status HTTP yang dianggap normal (default: 200).
+      - Check SSL     : Centang untuk memvalidasi sertifikat SSL otomatis.
+      - Keyword Check : Masukkan teks khusus yang wajib ada di dalam respons.
+   B. Tipe PING:
+      - Hostname/IP   : Masukkan alamat IP atau domain server (misal: `192.168.1.10` atau `gateway.local`).
+   C. Tipe PORT:
+      - Hostname/IP   : Alamat host target.
+      - Port Number   : Nomor port TCP yang ingin dipantau (misal: `3306`, `5432`, `22`, `80`).
+   D. Tipe SSL:
+      - Domain Host   : Domain SSL (misal: `perusahaan.com`).
+      - Warning Days  : Ambang batas peringatan sebelum sertifikat kedaluwarsa (misal: 30 hari).
+   E. Tipe HEARTBEAT / PUSH:
+      - Sistem akan membuat `heartbeat_key` dan URL unik (misal: `/api/heartbeat/{key}`).
+      - Masukkan URL ini ke script cron job server Anda untuk dipanggil setiap kali proses selesai.
+4. Pengaturan Lanjutan:
+   - Timeout (ms) : Batas waktu tunggu maksimal (default: 5000 ms / 5 detik).
+   - Retries      : Jumlah pengulangan sebelum memicu alarm (default: 3 kali).
+   - Is Public    : Centang jika ingin menampilkan monitor ini di Public Status Page.
+5. Pemilihan Notification Channels:
+   - Centang channel notifikasi yang diinginkan (Telegram, Discord, Slack) untuk menerima alert monitor ini.
+6. Klik "Save Monitor". Monitor langsung masuk ke antrean prioritas dan dicek dalam 2-5 detik.
+
+4.4.2. MELIHAT DETAIL MONITOR, GRAFIK, & LOG CEK
+- Klik pada salah satu baris monitor di daftar monitor untuk membuka Monitor Detail View (`/monitors/{id}`).
+- Di halaman detail, Anda dapat melihat:
+  * Status real-time dan response time saat ini.
+  * Informasi Sertifikat SSL (Issuer, Tanggal Kadaluwarsa, Sisa Hari).
+  * Grafik riwayat waktu respons (Response Time History Chart).
+  * Tabel Riwayat Pengecekan Terakhir (Check Logs dengan status code, latency, & error).
+  * Riwayat Insiden khusus untuk monitor tersebut.
+
+4.4.3. FITUR PAUSE, RESUME, DAN TRIGGER CHECK MANUAL
+- Trigger Check Manual : Klik tombol "⚡ Check Now" untuk langsung menjalankan pengecekan seketika.
+- Pause Monitor        : Klik tombol "⏸ Pause" dan pilih durasi jeda (misal: 30 menit, 2 jam, 1 hari, atau indefinite). Berguna saat server sedang dalam pemeliharaan (maintenance window).
+- Resume Monitor       : Klik tombol "▶ Resume" untuk mengaktifkan kembali pemantauan.
+
+4.4.4. BULK ACTION (OPERASI MASSAL)
+Pada daftar monitor, Anda dapat mencentang beberapa monitor sekaligus untuk melakukan aksi serentak:
+- Bulk Pause  : Menjeda pemantauan semua monitor yang dipilih.
+- Bulk Resume : Mengaktifkan kembali semua monitor yang dipilih.
+- Bulk Delete : Menghapus monitor yang dipilih.
+- Bulk Assign Notifications : Menghubungkan channel notifikasi tertentu ke banyak monitor sekaligus.
+
+4.5. MENU INCIDENTS: PENANGANAN & PELACAKAN GANGGUAN
+Akses melalui menu: "Incidents" (`/incidents`).
+
+4.5.1. STATUS INSIDEN
+- OPEN     : Gangguan baru terdeteksi oleh sistem dan belum ditangani oleh tim.
+- PENDING  : Insiden telah diakui dan sedang dalam tahap investigasi/perbaikan oleh teknisi.
+- RESOLVED : Layanan telah kembali normal (baik teratasi otomatis maupun ditutup manual).
+
+4.5.2. ALUR PENANGANAN INSIDEN
+1. Membuka Detail Insiden: Klik nomor/nama insiden untuk masuk ke halaman detail (`/incidents/{id}`).
+2. Acknowledge (Akui Insiden):
+   - Klik tombol "Acknowledge" untuk memberi tanda kepada tim bahwa insiden sedang Anda tangani.
+3. Ubah ke Mode Investigasi (Mark as Pending):
+   - Klik tombol "Mark as Pending". Masukkan catatan teknis (misal: "Sedang me-restart service Nginx dan database pool").
+4. Selesaikan Insiden (Mark as Done):
+   - Setelah server kembali normal, klik "Resolve Incident" atau "Mark as Done". Masukkan catatan penyelesaian (Root Cause Analysis singkat).
+5. Audit Log Insiden:
+   - Scroll ke bagian "Alert & Action Log" untuk melihat kronologi lengkap: kapan insiden terjadi, kapan notifikasi terkirim, siapa yang meng-acknowledge, dan durasi total downtime.
+
+4.6. MENU NOTIFICATION CHANNELS: INTEGRASI SALURAN NOTIFIKASI
+Akses melalui menu: "Notifications" (`/notifications`).
+
+4.6.1. SETUP SALURAN NOTIFIKASI
+Klik tombol "+ Add Channel" lalu pilih tipe saluran:
+A. Telegram Bot:
+   - Name       : Nama channel (misal: "Telegram Alert DevOps").
+   - Bot Token  : Masukkan token bot Telegram dari @BotFather.
+   - Chat ID    : Masukkan Chat ID pribadi atau ID Grup/Supergroup Telegram.
+   - Auto Connect Webhook : Klik tombol connect agar bot dapat menerima perintah interaktif.
+B. Discord Webhook:
+   - Name       : Nama channel (misal: "Discord Channel #server-alert").
+   - Webhook URL: Masukkan URL Webhook Discord yang disalin dari integrasi channel Discord.
+C. Slack Webhook:
+   - Name       : Nama channel (misal: "Slack #it-monitoring").
+   - Webhook URL: Masukkan URL Webhook dari Slack App Incoming Webhooks.
+D. Generic Webhook:
+   - Name       : Nama webhook.
+   - Endpoint   : Masukkan URL REST API kustom milik sistem internal Anda.
+
+4.6.2. FITUR TEST NOTIFIKASI & TOGGLE STATUS
+- Test Notification: Klik tombol "🧪 Test" pada kartu channel. Sistem akan mengirim pesan uji coba ke grup/chat target.
+- Enable/Disable Switch: Klik toggle switch untuk mengaktifkan atau menonaktifkan pengiriman notifikasi tanpa harus menghapus konfigurasi.
+
+4.7. MENU LOGS: AUDIT TRAIL & MONITORING HISTORY
+Akses melalui menu: "Logs" (`/logs`).
+- Menampilkan seluruh aktivitas pengecekan dan transisi status secara kronologis.
+- Gunakan filter di bagian atas untuk menyaring log berdasarkan:
+  * Monitor tertentu
+  * Tingkat keparahan (Info, Warning, Error, Critical)
+  * Rentang tanggal dan waktu
+- Klik tombol "Export Logs" untuk mengunduh riwayat log ke format CSV/JSON.
+
+4.8. MENU SETTINGS: AGREGASI & KEBIJAKAN RETENSI DATA
+Akses melalui menu: "Settings" (`/settings`).
+
+4.8.1. PENGATURAN RETENSI DATA (DATA RETENTION POLICY)
+Anda dapat menentukan umur penyimpanan data sebelum dihapus otomatis oleh sistem pembersih:
+- Raw Checks Retention       : Default 7 hari (rekomendasi: 3 - 14 hari).
+- Raw Logs Retention         : Default 30 hari (rekomendasi: 14 - 60 hari).
+- Minute Aggregates Retention: Default 30 hari.
+- Hour Aggregates Retention  : Default 90 hari.
+- Day Aggregates Retention   : Default 365 hari (1 tahun) atau 730 hari (2 tahun).
+Klik tombol "Save Settings" untuk menyimpan konfigurasi retensi.
+
+4.8.2. MANUAL AGGREGATION & DRY-RUN CLEANUP
+- Run Aggregation: Memungkinkan Anda menjalankan agregasi metrik secara manual untuk tanggal dan interval tertentu.
+- Run Cleanup (Dry Run): Centang opsi "Dry Run" lalu klik "Preview Cleanup". Sistem akan menghitung berapa banyak data kedaluwarsa yang akan dihapus tanpa menghapus data secara nyata.
+- Real Cleanup: Hapus centang "Dry Run" lalu klik "Execute Cleanup" untuk membersihkan database dari data lama sesuai konfigurasi retensi.
+
+4.9. MENU USERS (KHUSUS ROLE ADMIN): MANAJEMEN PENGGUNA
+Akses melalui menu: "Users" (`/users`). Menu ini hanya dapat diakses oleh akun dengan peran `admin`.
+- Tambah User: Klik "+ Add User", masukkan Nama, Email, Password, dan tentukan Role (`admin` atau `user`).
+- Edit User  : Ubah data profil pengguna atau perbarui hak akses role.
+- Hapus User : Menghapus akses akun dari sistem.
+
+
+================================================================================
+5. PANDUAN LENGKAP BOT TELEGRAM INTERAKTIF (2-WAY BOT)
+================================================================================
+
+5.1. CARA MENGHUBUNGKAN AKUN / GRUP KE TELEGRAM BOT
+1. Cari username bot Telegram Anda di aplikasi Telegram (misal: `@MyUptimeMonitorBot`).
+2. Klik tombol "START" atau ketik `/start`.
+3. Jika menggunakan grup:
+   - Tambahkan bot ke dalam grup monitoring Anda.
+   - Jadikan bot sebagai Administrator (opsional, untuk memastikan hak baca pesan).
+   - Ketik `/start` di dalam grup.
+4. Salin `Chat ID` yang muncul, lalu masukkan ke menu "Notification Channels" pada aplikasi web.
+
+5.2. DAFTAR PERINTAH BOT (COMMANDS REFERENCE)
+-----------------------------------------------------------------------------------------
+Perintah Telegram    | Deskripsi & Fungsi
+-----------------------------------------------------------------------------------------
+/start               | Menampilkan pesan selamat datang dan menu navigasi utama.
+/help                | Menampilkan daftar lengkap seluruh perintah yang tersedia.
+/ping                | Memeriksa konektivitas dan latensi respon bot Telegram.
+/status              | Menampilkan ringkasan status global (Total UP, DOWN, UNKNOWN).
+/monitors            | Menampilkan daftar seluruh monitor beserta status terkini.
+/monitor <nama>      | Menampilkan informasi detail, latensi, dan target monitor tertentu.
+/groups              | Menampilkan daftar grup monitor yang tersedia.
+/group <nama_grup>   | Menampilkan status seluruh monitor di dalam grup tertentu.
+/search <kata_kunci> | Mencari monitor berdasarkan nama atau URL target.
+/incidents           | Menampilkan 10 insiden terbaru yang tercatat di sistem.
+/incidents open      | Menampilkan hanya insiden yang saat ini berstatus aktif/open.
+/incidents resolved  | Menampilkan daftar insiden yang telah berhasil diselesaikan.
+/incidents today     | Menampilkan seluruh insiden yang terjadi pada hari ini.
+/uptime              | Menampilkan persentase uptime rata-rata seluruh monitor.
+/subscribe           | Panduan cara mendaftarkan chat ini untuk menerima notifikasi otomatis.
+/unsubscribe         | Panduan cara menonaktifkan notifikasi untuk chat ini.
+-----------------------------------------------------------------------------------------
+
+5.3. NAVIGASI MELALUI TOMBOL INLINE (INTERACTIVE KEYBOARD)
+Setiap kali Anda menjalankan perintah `/start` atau `/status`, bot menyertakan tombol interaktif yang dapat diklik langsung tanpa perlu mengetik ulang teks:
+[ 📊 Status ]   [ 📋 Monitors ]
+[ 🚨 Incidents] [ ❓ Help ]
+
+5.4. CONTOH FORMAT PESAN NOTIFIKASI ALERT
+A. Alert Layanan DOWN:
+   🚨 MONITOR DOWN ALERT 🚨
+   Layanan : Payment API Gateway
+   Grup    : Production Core
+   Target  : https://api.payment.com/health
+   Waktu   : 2026-09-28 14:30:00 WIB
+   Error   : Connection timed out after 5000ms
+   Status  : 🔴 DOWN (Percobaan 3/3 Gagal)
+
+B. Alert Layanan PULIH (UP / RECOVERED):
+   ✅ MONITOR RECOVERED ✅
+   Layanan : Payment API Gateway
+   Target  : https://api.payment.com/health
+   Waktu   : 2026-09-28 14:38:12 WIB
+   Downtime: 8 Menit 12 Detik
+   Status  : 🟢 UP (Response Time: 142ms)
+
+C. Critical Service Outage Alert (20x Failure):
+   🚨 CRITICAL SERVICE OUTAGE ALERT 🚨
+   Layanan : Database Master Node
+   Target  : 10.0.0.15:5432
+   Status  : DOWN for 20 consecutive checks (~20 Menit)
+   Peringatan: Insiden kritis! Membutuhkan tindakan segera dari tim infrastruktur.
+
+
+================================================================================
+6. STRUKTUR DATABASE & REFERENSI API
+================================================================================
+
+6.1. SKEMA DATABASE UTAMA (ERD SUMMARY)
+1. Tabel `users`
+   - `id`, `name`, `email`, `password`, `role` ('admin' | 'user'), `created_at`, `updated_at`.
+2. Tabel `monitors`
+   - `id`, `name`, `group_name`, `group_description`, `type` ('http'|'ping'|'port'|'ssl'|'keyword'|'push'),
+   - `target`, `port`, `config` (JSON), `interval_seconds`, `priority` (1-5), `timeout_ms`,
+   - `retries`, `notify_after_retries`, `consecutive_failures`, `enabled`, `is_public`,
+   - `created_by` (FK -> users.id), `heartbeat_key`, `last_status` ('up'|'down'|'validating'|'paused'|'unknown'),
+   - `last_error`, `last_checked_at`, `next_check_at`, `pause_until`, `ssl_cert_expiry`,
+   - `notification_channels` (JSON Array), `last_critical_alert_sent`.
+3. Tabel `monitor_checks`
+   - `id`, `monitor_id` (FK), `status`, `response_time_ms`, `status_code`, `error_message`, `checked_at`.
+4. Tabel `incidents`
+   - `id`, `monitor_id` (FK), `status` ('open'|'pending'|'investigating'|'resolved'),
+   - `alert_status` ('none'|'notified'|'critical_sent'|'acknowledged'|'escalated'),
+   - `started_at`, `resolved_at`, `duration_seconds`, `error_message`,
+   - `acknowledged_at`, `acknowledged_by`, `alert_log` (JSON Array of events & notes).
+5. Tabel `notification_channels`
+   - `id`, `name`, `type` ('telegram'|'discord'|'slack'|'webhook'), `config` (JSON), `is_enabled`, `created_by`.
+6. Tabel `monitoring_logs`
+   - `id`, `monitor_id`, `type`, `level`, `message`, `context` (JSON), `created_at`.
+7. Tabel `monitor_metrics_aggregated`
+   - `id`, `monitor_id`, `period_type` ('minute'|'hour'|'day'), `period_timestamp`,
+   - `uptime_percentage`, `avg_response_time`, `min_response_time`, `max_response_time`, `checks_count`.
+
+6.2. DAFTAR ENDPOINT RESTFUL API
+A. Autentikasi & Publik:
+   - POST /api/auth/login                : Login & terima JWT token
+   - POST /api/auth/register             : Registrasi akun
+   - GET  /api/auth/me                   : Info akun login
+   - POST /api/auth/logout               : Cabut token session
+   - GET  /api/public/monitors           : Daftar monitor publik
+   - GET  /api/public/monitors/statistics: Statistik publik global
+   - POST /api/telegram/webhook          : Endpoint webhook Bot Telegram
+   - POST /api/heartbeat/{key}           : Endpoint penerima push heartbeat
+
+B. Dashboard & Monitoring (Protected `auth:api`):
+   - GET    /api/dashboard/overview      : Data metrik dan ringkasan dashboard
+   - GET    /api/monitors                : Daftar monitor (pagination, search, filter)
+   - POST   /api/monitors                : Tambah monitor baru
+   - GET    /api/monitors/{id}           : Detail monitor beserta metrik
+   - PUT    /api/monitors/{id}           : Update konfigurasi monitor
+   - DELETE /api/monitors/{id}           : Hapus monitor
+   - POST   /api/monitors/{id}/check     : Trigger pengecekan manual seketika
+   - POST   /api/monitors/{id}/pause     : Jeda pemantauan monitor
+   - POST   /api/monitors/{id}/resume    : Lanjutkan pemantauan monitor
+   - POST   /api/monitors/bulk-action    : Operasi massal (pause, resume, delete)
+
+C. Insiden & Notifikasi:
+   - GET    /api/incidents               : Daftar riwayat insiden
+   - GET    /api/incidents/{id}          : Detail insiden & alert log
+   - POST   /api/incidents/{id}/pending  : Ubah status ke pending / investigasi
+   - POST   /api/incidents/{id}/done     : Selesaikan insiden (resolve)
+   - POST   /api/incidents/{id}/notes    : Tambahkan catatan teknis
+   - GET    /api/notification-channels   : Daftar saluran notifikasi
+   - POST   /api/notification-channels   : Tambah saluran notifikasi
+   - POST   /api/notification-channels/{id}/test   : Uji coba kirim pesan alert
+   - POST   /api/notification-channels/{id}/toggle : Aktifkan / matikan saluran
+
+D. Pengaturan & Administrasi User:
+   - GET    /api/settings                : Konfigurasi agregasi & retensi saat ini
+   - PUT    /api/settings                : Simpan perubahan konfigurasi retensi
+   - POST   /api/settings/aggregate      : Eksekusi agregasi metrik manual
+   - POST   /api/settings/cleanup        : Eksekusi pembersihan data lama
+   - GET    /api/users (Admin Only)      : Daftar seluruh pengguna
+   - POST   /api/users (Admin Only)      : Tambah user baru
+   - PUT    /api/users/{id} (Admin Only) : Edit user & ubah role
+   - DELETE /api/users/{id} (Admin Only) : Hapus user
+
+
+================================================================================
+7. PEMELIHARAAN SISTEM, TROUBLESHOOTING & FAQ
+================================================================================
+
+7.1. DAFTAR PERINTAH ARTISAN PENTING
+Jalankan di direktori `uptime-monitor`:
+- Memeriksa Kesehatan Antrean:
+  php artisan queue:monitor-health
+- Menjalankan Pembersihan Antrean Usang:
+  php artisan queue:monitor-health --cleanup --max-age=3600
+- Menjalankan Agregasi Data Manual:
+  php artisan metrics:aggregate --interval=minute --date=YYYY-MM-DD
+  php artisan metrics:aggregate --interval=hour --date=YYYY-MM-DD
+  php artisan metrics:aggregate --interval=day --date=YYYY-MM-DD
+- Menjalankan Pembersihan Data Lama (Retention Cleanup):
+  php artisan metrics:cleanup --dry-run   (Mode Preview Aman)
+  php artisan metrics:cleanup             (Eksekusi Pembersihan Sebenarnya)
+- Manajemen Insiden via CLI:
+  php artisan incidents:manage list
+  php artisan incidents:manage show {id}
+  php artisan incidents:manage done {id} --note="Masalah selesai ditangani"
+
+7.2. PENANGANAN MASALAH: LOG MONITOR BARU TIDAK MUNCUL
+- Gejala : Monitor baru ditambahkan di UI, tetapi statusnya tetap "Unknown" atau log tidak kunjung keluar.
+- Solusi :
+  1. Pastikan Priority Worker sedang berjalan:
+     php artisan queue:work database --queue=monitor-checks-priority --sleep=1
+  2. Periksa apakah event observer terdaftar dengan benar di aplikasi.
+  3. Cek apakah ada job yang gagal: `php artisan queue:failed`.
+
+7.3. PENANGANAN MASALAH: ANTREAN (JOBS) MENUMPUK DI DATABASE
+- Gejala : Pengecekan monitor mengalami keterlambatan (delay) dari interval yang ditentukan.
+- Solusi :
+  1. Jalankan health check antrean: `php artisan queue:monitor-health`.
+  2. Bersihkan job lama yang macet: `php artisan queue:monitor-health --cleanup --max-age=3600`.
+  3. Tambahkan jumlah proses worker (numprocs) di Supervisor atau buka window worker tambahan.
+
+7.4. PENANGANAN MASALAH: NOTIFIKASI TIDAK TERKIRIM
+- Gejala : Monitor berstatus DOWN tetapi tidak ada pesan masuk di Telegram atau Discord.
+- Solusi :
+  1. Pastikan Notification Worker aktif: `php artisan queue:work database --queue=notifications`.
+  2. Buka menu "Notification Channels" di UI dan klik tombol "Test" untuk memastikan token bot/URL Webhook valid.
+  3. Untuk Telegram, pastikan Chat ID benar dan bot sudah di-`/start` oleh pemilik Chat ID tersebut.
+
+7.5. PENANGANAN MASALAH: CORS ERROR & CONNECTION REFUSED
+- Gejala : Tampilan frontend menampilkan pesan error koneksi merah saat memuat data.
+- Solusi :
+  1. Pastikan backend Laravel menyala di `http://localhost:8000`.
+  2. Pastikan file `config/cors.php` pada backend telah mengizinkan origin frontend (`http://localhost:5173`).
+  3. Pastikan konfigurasi `VITE_API_BASE_URL` di frontend menunjuk ke `http://localhost:8000/api`.
+
+7.6. PENANGANAN MASALAH: BATAS MEMORI WORKER (MEMORY EXHAUSTION)
+- Gejala : Worker mati mendadak dengan pesan "Allowed memory size exhausted".
+- Solusi :
+  1. Jalankan worker dengan parameter memory limit yang cukup:
+     php -d memory_limit=512M artisan queue:work ...
+  2. Pastikan opsi `--max-time=3600` atau `--max-jobs=1000` diaktifkan agar worker melakukan restart bersih secara berkala untuk me-release alokasi memori PHP.
+
+================================================================================
+                                AKHIR DOKUMEN
+================================================================================

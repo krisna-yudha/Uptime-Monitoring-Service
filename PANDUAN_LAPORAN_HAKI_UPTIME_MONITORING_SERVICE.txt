@@ -1,0 +1,712 @@
+================================================================================
+          DOKUMEN DESKRIPSI CIPTAAN PROGRAM KOMPUTER (HAKI)
+                     UPTIME MONITORING SERVICE
+================================================================================
+Judul Ciptaan       : UPTIME MONITORING SERVICE - PLATFORM PEMANTAUAN KETERSEDIAAN 
+                      LAYANAN SERVER, API, DAN JARINGAN REAL-TIME DENGAN DUAL-QUEUE 
+                      WORKER, BOT NOTIFIKASI MULTI-SALURAN, DAN SISTEM AGREGASI DATA
+Jenis Ciptaan       : Program Komputer / Aplikasi Web & Layanan Background Worker
+Arsitektur Sistem   : Decoupled Multi-Tier (Laravel 11 REST API + Vue.js 3 SPA)
+Tanggal Penyusunan  : 2026-10-01
+================================================================================
+
+
+================================================================================
+A. LATAR BELAKANG
+================================================================================
+Perkembangan teknologi informasi, komputasi awan (cloud computing), dan arsitektur
+perangkat lunak modern berbasis microservices telah meningkatkan ketergantungan 
+organisasi dan dunia industri terhadap ketersediaan infrastruktur server, Application 
+Programming Interface (API), basis data, serta situs web secara non-stop (24/7/365). 
+Gangguan operasional atau downtime—meskipun hanya terjadi dalam hitungan menit—dapat 
+menimbulkan kerugian finansial yang signifikan, menurunkan reputasi perusahaan, 
+serta melanggar Service Level Agreement (SLA) yang disepakati dengan para pengguna.
+
+Meskipun terdapat berbagai perangkat lunak pemantauan di pasar, implementasi pada 
+skala operasional internal sering kali menghadapi sejumlah kendala mendasar:
+
+1. Keterlambatan Deteksi (High Latency Detection):
+   Banyak sistem pemantauan konvensional menggunakan antrean tugas monolitik yang 
+   lambat. Ketika monitor baru ditambahkan atau monitor lama diaktifkan kembali, 
+   pemeriksaan harus menunggu antrean panjang sehingga operator tidak dapat segera 
+   mengetahui status riil layanan.
+
+2. Masalah Pembengkakan Basis Data (Database Bloat):
+   Pemeriksaan layanan yang berjalan setiap detik atau menit menghasilkan jutaan 
+   baris data mentah (raw metrics). Tanpa mekanisme agregasi data dan kebijakan 
+   retensi yang terstruktur, ukuran basis data akan membengkak drastis dalam 
+   hitungan minggu, memperlambat performa query sistem dan memboroskan kapasitas 
+   penyimpanan (storage cost).
+
+3. Keterbatasan Komunikasi & Notifikasi Satu Arah:
+   Mayoritas sistem pemantauan hanya mengirimkan peringatan satu arah (broadcast) 
+   tanpa memfasilitasi penanganan interaktif langsung dari platform komunikasi 
+   tim teknis (seperti Telegram, Discord, atau Slack).
+
+4. Ancaman Alarm Palsu (False Alarms) dan Ketiadaan Eskalasi Darurat:
+   Kegagalan sesaat pada jaringan sering kali memicu kepanikan akibat ketiadaan 
+   mekanisme validasi retry yang adaptif. Sebaliknya, ketika gangguan bersifat fatal 
+   dan berkepanjangan, sistem sering kali tidak memiliki mekanisme peningkatan 
+   derajat alarm (escalation).
+
+Berdasarkan permasalahan tersebut, diciptakanlah "Uptime Monitoring Service" sebagai 
+karya cipta program komputer yang independen, tangguh, dan efisien. Sistem ini 
+menggabungkan arsitektur RESTful API modern (Laravel 11), antarmuka Single Page 
+Application berbasis komponen reaktif (Vue.js 3 Composition API), sistem antrean 
+ganda berprioritas tinggi (Dual-Queue Worker dengan PostgreSQL Advisory Locking), 
+bot interaktif dua arah (2-Way Interactive Bot Telegram), serta mesin agregasi 
+metrik multi-tier (Multi-Tier Data Aggregation) yang mampu memangkas ukuran basis 
+data hingga 97% tanpa menghilangkan catatan tren kinerja jangka panjang.
+
+
+================================================================================
+B. TUJUAN
+================================================================================
+Program Komputer "Uptime Monitoring Service" diciptakan dengan tujuan sebagai berikut:
+
+1. Tujuan Umum:
+   Menyediakan platform pemantauan ketersediaan (uptime), latensi, kesehatan protokol 
+   jaringan, masa aktif sertifikat keamanan, dan stabilitas latar belakang (background 
+   jobs) yang beroperasi secara real-time, otomatis, akurat, dan hemat sumber daya.
+
+2. Tujuan Khusus:
+   a. Melakukan pemantauan komprehensif terhadap 6 (enam) protokol/metode:
+      - HTTP / HTTPS (Status code, latency, SSL validity, custom headers, payload).
+      - ICMP PING (Konektivitas host dan round-trip network latency).
+      - TCP PORT (Ketersediaan port layanan spesifik seperti DB, SSH, Web Server).
+      - SSL CERTIFICATE (Masa aktif dan issuer sertifikat keamanan TLS/X.509).
+      - KEYWORD MATCHER (Verifikasi keberadaan teks penting pada body respons).
+      - PUSH HEARTBEAT (Pemantauan kesehatan cron jobs/backup scripts via webhook push).
+   b. Menghadirkan arsitektur antrean prioritas ganda (Dual Priority Queue) agar 
+      layanan baru atau tindakan manual langsung terverifikasi dalam 2 hingga 5 detik.
+   c. Menerapkan mekanisme pencegahan alarm palsu (False-Alarm Prevention) berbasis 
+      siklus retry dan transisi status validating sebelum membuat tiket insiden.
+   d. Menyediakan sistem eskalasi insiden darurat otomatis (Critical Outage Escalation) 
+      ketika terjadi kegagalan berturut-turut sebanyak 20 kali (20x consecutive failures).
+   e. Mengimplementasikan integrasi notifikasi multi-saluran simultan ke Telegram, 
+      Discord, Slack, dan HTTP Webhook kustom dengan visualisasi pesan berwarna (Embeds).
+   f. Menyediakan Bot Telegram Dua Arah (2-Way Bot) dengan tombol interaktif (Inline 
+      Keyboard) untuk memeriksa status, daftar monitor, insiden, dan uptime langsung 
+      dari aplikasi perpesanan.
+   g. Mengoptimalkan penyimpanan basis data melalui Multi-Tier Data Aggregation (Raw 
+      Checks -> Per Menit -> Per Jam -> Per Hari) yang menghemat ruang disk hingga 97%.
+   h. Menyediakan dashboard analitik visual (Chart.js), kontrol akses berbasis peran 
+      (Role-Based Access Control: Admin vs Operator), dan Public Status Page yang 
+      dapat diakses masyarakat umum tanpa login.
+
+
+================================================================================
+C. TEKNOLOGI YANG DIGUNAKAN
+================================================================================
+Aplikasi ini dibangun menggunakan tumpukan teknologi (tech stack) modern standar 
+industri yang terbagi menjadi beberapa layer:
+
+1. Layer Backend (Server-Side Logic, REST API & Background Processing):
+   - Bahasa Pemrograman : PHP versi 8.2+
+   - Framework Utama    : Laravel 11.x
+   - Basis Data         : PostgreSQL 14+ / MySQL 8.0+ kompatibel
+   - ORM & Query Engine : Laravel Eloquent ORM dengan dukungan tipe data JSON / JSONB
+   - Antrean & Worker   : Laravel Database Queue Driver dengan PostgreSQL Advisory Lock
+   - Autentikasi        : JSON Web Token (JWT) / Laravel Sanctum Stateless Tokens
+   - Network & Sockets  : Guzzle / Laravel HTTP Client, PHP Native Sockets (fsockopen), 
+                          OpenSSL Extension (openssl_x509_parse), Native Ping Process.
+   - Event Handling     : Eloquent Model Observers (MonitorObserver, NotificationChannelObserver)
+   - Task Scheduling    : Laravel Console Commands & Task Scheduler Daemon.
+
+2. Layer Frontend (Client-Side User Interface & Single Page Application):
+   - Bahasa Pemrograman : JavaScript (ECMAScript 2022+ / ES6+) dan HTML5
+   - Framework Utama    : Vue.js 3 (Composition API dengan sintaks <script setup>)
+   - Build Tool & Server: Vite 5.x
+   - State Management   : Pinia Store (auth store, monitors store dengan persistensi lokal)
+   - Client-Side Routing: Vue Router 4 (Navigation Guards, Guest vs Authenticated vs Role Admin)
+   - Visualisasi Grafik : Chart.js 4.x dan vue-chartjs
+   - Desain & Styling   : Vanilla CSS Modern (Dark Mode, Glassmorphism, CSS Variables, 
+                          Responsive Grid/Flexbox Layout)
+   - Komunikasi HTTP    : Axios HTTP Client dengan request/response interceptors & token injection.
+
+3. Layer Integrasi & Komunikasi Eksternal:
+   - Telegram Bot API   : Webhook endpoint receiver & Long-polling fallback, Inline Keyboard JSON.
+   - Discord Webhook API: JSON Payload dengan Rich Embedded Cards (warna dinamis: Merah/Hijau/Oranye).
+   - Slack Webhook API  : Block Kit & Attachment Messages.
+   - Generic Webhook    : HTTP POST JSON payload ke endpoint REST API kustom pihak ketiga.
+
+4. Layer Manajemen & Lingkungan Operasional:
+   - Package Manager    : Composer (PHP) & NPM (Node.js)
+   - Orkestrasi Windows : Script otomatisasi batch (.bat) teroptimasi (start-monitoring.bat, 
+                          start-optimized-workers.bat, stop-monitoring.bat).
+   - Orkestrasi Linux   : Supervisor Daemon Configuration (supervisor-optimized.conf) & Crontab.
+
+
+================================================================================
+D. SPESIFIKASI PROGRAM
+================================================================================
+1. Kebutuhan Perangkat Keras Minimum (Hardware Requirements):
+   A. Server / Hosting Environment:
+      - Prosesor (CPU)    : 1 Core 2.0 GHz (Rekomendasi: 2 Core atau lebih)
+      - Memori Utama (RAM): 2 GB (Rekomendasi: 4 GB atau lebih)
+      - Ruang Penyimpanan : 10 GB SSD / NVMe
+      - Jaringan (Network): Koneksi Internet stabil minimal 10 Mbps
+   B. Client / Perangkat Pengguna:
+      - Perangkat         : Komputer Desktop, Laptop, Tablet, atau Smartphone
+      - Memori Utama (RAM): 2 GB
+      - Resolusi Layar    : Minimum 1024x768 (Desktop) / 360x640 (Mobile Responsive)
+      - Peramban Web      : Google Chrome, Mozilla Firefox, Microsoft Edge, Apple Safari.
+
+2. Kebutuhan Perangkat Lunak (Software Requirements):
+   - Sistem Operasi Server : Windows 10/11, Windows Server 2019/2022, atau 
+                             Linux (Ubuntu 20.04/22.04 LTS, Debian 11/12, CentOS 8/9).
+   - PHP Runtime Engine    : Versi 8.2 atau lebih baru.
+   - Ekstensi PHP Wajib    : pdo_pgsql / pdo_mysql, curl, openssl, mbstring, sockets, 
+                             pcntl, tokenizer, xml, json, fileinfo.
+   - Database Server       : PostgreSQL 14.x / 15.x / 16.x (Direkomendasikan) atau MySQL 8.x.
+   - Node.js & NPM         : Node.js versi 18 LTS atau 20 LTS / 22 LTS; NPM versi 9+.
+   - Dependency Manager    : Composer versi 2.2+.
+
+3. Parameter & Kapasitas Operasional Sistem:
+   - Interval Pengecekan : Fleksibel dari 1 detik (Critical) hingga 3600 detik (1 jam).
+   - Batas Waktu Timeout : 1000 ms s/d 60000 ms per permintaan (dapat disesuaikan per monitor).
+   - Ambang Retries      : 1 s/d 10 kali pengulangan (default: 3 kali sebelum status DOWN).
+   - Kapasitas Antrean   : Proteksi buffer otomatis hingga 10.000 jobs untuk mencegah memory overflow.
+
+
+================================================================================
+E. ARSITEKTUR PROGRAM
+================================================================================
+Sistem dibangun dengan pola arsitektur terpisah (Decoupled Multi-Tier Architecture) 
+yang menjamin skalabilitas, kecepatan eksekusi, serta isolasi beban kerja.
+
+1. Diagram Alur Arsitektur Sistem:
+
++-------------------------------------------------------------------------------+
+|                             CLIENT / USER LAYER                               |
+|  +---------------------------+  +-------------------+  +-------------------+  |
+|  | Web Browser (Vue.js SPA)  |  | Telegram Mobile   |  | Discord / Slack   |  |
+|  | Dashboard, Monitors, Logs |  | 2-Way Bot Command |  | Channels Alert    |  |
+|  +-------------+-------------+  +---------+---------+  +---------^---------+  |
++----------------|--------------------------|----------------------|------------+
+                 | HTTP / REST API          | Webhook Payload      |
+                 v                          v                      |
++------------------------------------------------------------------|------------+
+|                         APPLICATION LAYER (LARAVEL 11)           |            |
+|  +-------------------------------------------------------------+ |            |
+|  | API Gateway & Routing (/api/auth, /api/monitors, /api/etc)  | |            |
+|  | JWT Middleware & RBAC Permission Guard (Admin / Operator)   | |            |
+|  +------------------------------+------------------------------+ |            |
+|                                 |                                |            |
+|  +------------------------------v------------------------------+ |            |
+|  | Eloquent Controllers & Observers (MonitorObserver)          | |            |
+|  +------------------------------+------------------------------+ |            |
+|                                 | Dispatches Jobs                |            |
++---------------------------------|--------------------------------|------------+
+                                  |                                |
++---------------------------------v--------------------------------|------------+
+|                        ASYNC QUEUE & WORKER LAYER                |            |
+|  +----------------------------+  +----------------------------+  |            |
+|  | Priority Worker Queue      |  | Regular Worker Queue       |  |            |
+|  | (monitor-checks-priority)  |  | (monitor-checks)           |  |            |
+|  | Sleep: 1s (Latency 2-5s)   |  | Sleep: 3s                  |  |            |
+|  +-------------+--------------+  +-------------+--------------+  |            |
+|                |                               |                 |            |
+|                +---------------+---------------+                 |            |
+|                                |                                 |            |
+|                                v                                 |            |
+|                 +-------------------------------+                |            |
+|                 | ProcessMonitorCheck Job       |                |            |
+|                 | (Advisory Lock + Checker)     |                |            |
+|                 +---------------+---------------+                |            |
+|                                 |                                |            |
+|                                 v Dispatches on State Change     |            |
+|                 +-------------------------------+                |            |
+|                 | SendNotification Job          |----------------+            |
+|                 | (notifications queue)         |                             |
+|                 +-------------------------------+                             |
++---------------------------------|---------------------------------------------+
+                                  |
+                                  | Reads / Writes Data
++---------------------------------v---------------------------------------------+
+|                            PERSISTENCE & DATA TIER                            |
+|  +-------------------------------------------------------------------------+  |
+|  | PostgreSQL Database:                                                    |  |
+|  | - users & personal_access_tokens (Autentikasi & Hak Akses)              |  |
+|  | - monitors (Konfigurasi target, interval, prioritas, status terkini)   |  |
+|  | - monitor_checks (Catatan riwayat pengecekan raw)                       |  |
+|  | - incidents (Catatan tiket gangguan & log investigasi)                  |  |
+|  | - notification_channels (Konfigurasi webhook & bot token)               |  |
+|  | - monitoring_logs (Audit log kejadian sistem)                          |  |
+|  | - monitor_metrics_aggregated (Ringkasan agregasi Menit/Jam/Hari)        |  |
+|  +-------------------------------------------------------------------------+  |
+|                                 ^                                             |
+|  +------------------------------+------------------------------------------+  |
+|  | Scheduled Background Daemons (Laravel Scheduler / Cron):                |  |
+|  | - AggregateMonitorMetrics (Agregasi metrik otomatis)                    |  |
+|  | - CleanupOldMonitorData (Pembersihan retensi data lama hemat 97%)       |  |
+|  | - MonitorQueueHealth (Pemantauan kesehatan & auto-purge queue macet)    |  |
+|  +-------------------------------------------------------------------------+  |
++-------------------------------------------------------------------------------+
+
+2. Karakteristik Arsitektur Utama:
+   a. Dual Queue Worker Architecture:
+      Pemisahan antrean antara monitor baru/mendesak (`monitor-checks-priority`) dan 
+      monitor rutin (`monitor-checks`) menjamin hasil cek tampil dalam 2-5 detik tanpa 
+      terhalang antrean ribuan monitor berkala.
+   b. PostgreSQL Advisory Locking:
+      Mencegah race condition ketika banyak worker berjalan secara paralel dengan 
+      mengunci ID monitor (`pg_advisory_lock`) selama proses pengecekan berlangsung.
+   c. Multi-Tier Data Storage Architecture:
+      Pemisahan penyimpanan data operasional menjadi 5 tier: Raw Checks (7 hari), 
+      Raw Logs (30 hari), Minute Aggregates (30 hari), Hour Aggregates (90 hari), 
+      dan Day Aggregates (1-2 tahun), sehingga menghemat storage disk hingga 97%.
+
+
+================================================================================
+F. ALUR PROGRAM
+================================================================================
+Berikut adalah alur logika (business logic workflow) program komputer:
+
+1. Alur Inisialisasi & Startup Sistem:
+   a. Server backend Laravel dijalankan pada port 8000.
+   b. Worker daemon diaktifkan untuk tiga antrean: Priority Queue, Regular Queue, 
+      dan Notification Queue.
+   c. Frontend SPA (Vite) dijalankan pada port 5173.
+   d. Cron scheduler diaktifkan untuk menangani agregasi dan pembersihan data berkala.
+
+2. Alur Siklus Pengecekan Layanan (Monitoring Check Lifecycle):
+   a. MonitorObserver atau Scheduler mendispatch job `ProcessMonitorCheck` ke antrean.
+   b. Worker mengambil job, melakukan locking ID monitor di database.
+   c. Worker memeriksa apakah monitor aktif dan tidak dalam status dijeda (pause).
+   d. Jika monitor baru pertama kali dicek, sistem melakukan validasi awal (`validating`).
+   e. Berdasarkan tipe monitor, sistem mengeksekusi protocol-checker:
+      - HTTP/HTTPS : Mengirim request HTTP GET/POST/HEAD, mengukur latensi dan HTTP status.
+      - PING       : Menjalankan eksekusi ICMP echo dan menghitung round-trip latency.
+      - PORT (TCP) : Membuka soket fsockopen ke host dan port target.
+      - KEYWORD    : Memeriksa apakah kata kunci khusus ada di dalam body respons.
+      - SSL CHECK  : Membaca sertifikat X.509 dan menghitung sisa hari validitas.
+      - HEARTBEAT  : Menunggu panggilan HTTP POST ke endpoint unik `/api/heartbeat/{key}`.
+   f. Hasil pengecekan disimpan ke tabel `monitor_checks` dan `monitoring_logs` 
+      dalam satu transaksi atomik (DB::transaction).
+   g. Waktu pengecekan berikutnya dihitung (`next_check_at`) berdasarkan interval prioritas.
+
+3. Alur Deteksi Kegagalan & Manajemen Insiden:
+   a. Jika pengecekan gagal pada percobaan pertama, `consecutive_failures` bertambah 1.
+   b. Sistem menerapkan filter false-alarm: Jika kegagalan belum mencapai ambang batas 
+      (default 3 kali), insiden belum dibuka untuk mencegah kepanikan.
+   c. Jika kegagalan berturut-turut mencapai 3 kali (atau terjadi critical error seperti 
+      500 Internal Server Error / Connection Refused):
+      - Status monitor berubah resmi menjadi DOWN.
+      - Tiket baru dibuat di tabel `incidents` dengan status `open`.
+      - Job `SendNotification` dikirimkan ke queue notifikasi untuk menyiarkan alert 
+        ke semua channel yang terhubung.
+
+4. Alur Eskalasi Insiden Darurat (Critical Alert Outage 20x Failure):
+   a. Jika layanan terus gagal hingga mencapai 20 kali pengecekan berturut-turut:
+      - Sistem mendeteksi kondisi darurat (Critical Outage).
+      - Status insiden otomatis dinaikkan ke level investigasi darurat (`pending`/`escalated`).
+      - Pesan darurat khusus "🚨 CRITICAL SERVICE OUTAGE ALERT 🚨" dikirimkan ke Telegram, 
+        Discord, dan Slack.
+      - Catatan eskalasi dicatat ke dalam kolom `alert_log` insiden.
+
+5. Alur Pemulihan Layanan (Auto-Recovery):
+   a. Ketika worker mendeteksi respons layanan kembali normal (status UP) dari kondisi DOWN:
+      - Sistem menghitung total durasi downtime (selisih `started_at` hingga `ended_at`).
+      - Tiket insiden otomatis ditutup (`resolved = true`, `status = 'resolved'`).
+      - Job `SendNotification` mendispatch notifikasi hijau "✅ MONITOR RECOVERED ✅" 
+        lengkap dengan ringkasan durasi downtime dan response time ke channel komunikasi.
+
+6. Alur Bot Telegram Dua Arah (2-Way Interactive Bot):
+   a. Pengguna mengirim perintah (misal: `/start`, `/status`, `/monitors`, `/incidents`).
+   b. Telegram Webhook Controller menerima payload update.
+   c. Sistem memvalidasi Chat ID dan mengekstrak perintah atau klik inline button.
+   d. Controller memproses data dari database dan menyusun respons dengan tombol 
+      interaktif (Inline Keyboard).
+   e. Pesan respons dikirimkan kembali ke aplikasi Telegram pengguna.
+
+7. Alur Agregasi Metrik & Pembersihan Retensi (Retention Engine):
+   a. Perintah `metrics:aggregate` dijalankan otomatis oleh scheduler:
+      - Merangkum data raw checks menjadi agregasi per menit, per jam, dan per hari.
+      - Menghitung rata-rata response time, minimum, maksimum, dan persentase uptime.
+   b. Perintah `metrics:cleanup` berjalan harian:
+      - Menghapus data raw checks yang berumur lebih dari batas retensi (misal > 7 hari).
+      - Menghapus log audit lama (> 30 hari).
+      - Menjaga basis data tetap ramping dan responsif.
+
+
+================================================================================
+G. MODUL PROGRAM
+================================================================================
+Program Komputer ini terbagi menjadi modul-modul fungsional yang terstruktur rapi:
+
+1. Modul Autentikasi & Manajemen Pengguna (Backend & Frontend):
+   - `AuthController.php`, `UserManagementController.php`, `auth.js`, `LoginView.vue`, `UsersView.vue`.
+   - Mengelola otentikasi berbasis JWT token, otorisasi peran (Admin vs Operator), 
+     registrasi, penggantian profil pengguna, dan route navigation guards.
+
+2. Modul Manajemen Layanan Pemantauan (Monitor Management Module):
+   - `MonitorController.php`, `Monitor.php`, `MonitorsView.vue`, `CreateMonitorView.vue`, 
+     `EditMonitorView.vue`, `MonitorDetailView.vue`, `GroupDetailView.vue`.
+   - Menyediakan fungsi CRUD monitor, pemilihan protokol (HTTP, HTTPS, Ping, Port, 
+     Keyword, Push), konfigurasi prioritas (1-5), grouping nama layanan, pengaturan 
+     timeout dan retries, toggle public status, serta fitur jeda (Pause) dan Cek Seketika (Check Now).
+
+3. Modul Mesin Cek & Worker Antrean (Check Engine & Queue Worker Module):
+   - `ProcessMonitorCheck.php`, `MonitorObserver.php`, `RunMonitorChecks.php`.
+   - Menjalankan eksekusi background multi-worker, locking advisory PostgreSQL, 
+     pengecekan soket TCP/IP, evaluasi sertifikat SSL, dan pencatatan metrik latensi.
+
+4. Modul Manajemen Insiden & Audit Gangguan (Incident Management Module):
+   - `IncidentController.php`, `Incident.php`, `IncidentsView.vue`, `IncidentDetailView.vue`, 
+     `ManageIncidents.php`.
+   - Melacak siklus hidup gangguan (Open, Pending/Investigating, Resolved), pencatatan 
+     Root Cause Analysis (RCA), penambahan catatan teknisi (Incident Notes), tombol 
+     Acknowledge, dan audit trail insiden (`alert_log`).
+
+5. Modul Saluran Notifikasi Multi-Platform (Notification Channels Module):
+   - `NotificationChannelController.php`, `SendNotification.php`, `NotificationChannelObserver.php`, 
+     `NotificationChannelsView.vue`.
+   - Mengelola integrasi webhook ke Telegram, Discord, Slack, dan Generic Webhook; 
+     menyediakan fitur Test Notifikasi instan, toggle on/off channel, serta pemetaan 
+     banyak monitor ke banyak channel (many-to-many).
+
+6. Modul Bot Telegram Dua Arah (Interactive Telegram Bot Module):
+   - `TelegramWebhookController.php`.
+   - Menangani webhook Telegram, pemrosesan command `/start`, `/help`, `/ping`, `/status`, 
+     `/monitors`, `/monitor <nama>`, `/groups`, `/group <nama>`, `/incidents`, `/uptime`, 
+     serta respons event klik tombol keyboard inline.
+
+7. Modul Dashboard & Analitik Kinerja (Dashboard & Analytics Module):
+   - `DashboardController.php`, `DashboardView.vue`.
+   - Menyajikan KPI metrik ringkasan (Total Monitor, Up, Down, Validating, Paused), 
+     grafik interaktif response time 24 jam terakhir (Chart.js), riwayat uptime SLA, 
+     dan panel insiden aktif yang membutuhkan tindakan segera.
+
+8. Modul Logging & Audit Trail Sistem (Monitoring Logs Module):
+   - `MonitoringLogController.php`, `MonitoringLog.php`, `LogsView.vue`, `MonitorLogs.vue`.
+   - Mencatat seluruh jejak kejadian sistem (`check_start`, `check_complete`, `check_failed`, 
+     `status_change`, `service_validated`) dengan filter tingkat keparahan (Info, Warning, 
+     Error, Critical) dan fitur ekspor data log.
+
+9. Modul Agregasi Metrik & Manajemen Retensi (Aggregation & Data Retention Module):
+   - `SettingsController.php`, `AggregateMonitorMetrics.php`, `CleanupOldMonitorData.php`, 
+     `SettingsView.vue`.
+   - Mengatur parameter umur retensi data, mengeksekusi agregasi manual per menit/jam/hari, 
+     serta menjalankan eksekusi pembersihan data usang (tersedia mode Preview Dry-Run).
+
+10. Modul Halaman Status Publik (Public Status Page Module):
+    - `PublicMonitorController.php`, `PublicMonitorsView.vue`.
+    - Menyajikan halaman web publik transparan tanpa memerlukan login bagi para pelanggan/
+      stakeholder untuk melihat status operasional layanan secara langsung.
+
+
+================================================================================
+H. TAMPILAN PROGRAM
+================================================================================
+Antarmuka pengguna (User Interface) dirancang modern, responsif, dan elegan dengan 
+tema gelap (dark theme), aksen glassmorphism, serta visualisasi data interaktif:
+
+1. Tampilan Halaman Login (`/login`):
+   - Formulir login terpusat dengan efek kartu glassmorphism.
+   - Kolom isian Email, Kata Sandi, tombol submit "Sign In", dan pesan validasi kesalahan.
+
+2. Tampilan Halaman Dashboard Utama (`/dashboard`):
+   - Header ringkasan dengan indikator status sistem keseluruhan.
+   - 4 Kartu Metrik Utama: Total Monitors, Monitors Active (UP), Monitors DOWN, dan Validating/Paused.
+   - Grafik Interaktif (Chart.js): Kurva Response Time History (ms) dan Uptime Availability (%) 24 jam terakhir.
+   - Ticker / Daftar Quick Incidents yang menampilkan gangguan aktif yang belum terselesaikan.
+
+3. Tampilan Halaman Daftar Monitor (`/monitors`):
+   - Tabel responsif berisi nama monitor, tipe protokol (badge HTTP, PING, PORT, SSL), 
+     target URL/IP, status real-time (hijau UP, merah DOWN, kuning PAUSED), latensi terakhir (ms), 
+     dan waktu pengecekan terakhir.
+   - Bilah pencarian (Search Bar) dan filter berdasarkan status atau nama grup.
+   - Tombol Aksi per baris: "⚡ Check Now" (uji seketika), "⏸ Pause" (jeda), "✏️ Edit", dan "🗑 Delete".
+   - Tombol Bulk Actions di bagian atas untuk menjeda, mengaktifkan, atau menghapus banyak monitor sekaligus.
+
+4. Tampilan Halaman Tambah & Edit Monitor (`/monitors/create` & `/monitors/:id/edit`):
+   - Formulir dinamis terstruktur:
+     * Informasi Dasar : Nama Monitor, Grup Layanan, Tingkat Prioritas (Critical s/d Very Low).
+     * Tipe Protokol   : Dropdown tipe (HTTP/HTTPS, PING, PORT, SSL, KEYWORD, HEARTBEAT).
+     * Parameter Target: Input URL/IP, Port TCP, Expected Status Code, Custom Headers, SSL Check toggle.
+     * Pengaturan Lanjut: Timeout (ms), Retries count, Public visibility switch.
+     * Saluran Notifikasi: Checkbox daftar saluran (Telegram, Discord, Slack) yang akan menerima alert.
+
+5. Tampilan Halaman Detail Monitor & Analitik (`/monitors/:id`):
+   - Panel informasi teknis lengkap: Target, Interval, Priority, Status, Last Error Message.
+   - Kartu Informasi Sertifikat SSL (Issuer, Tanggal Kedaluwarsa, Sisa Hari Validitas).
+   - Grafik Response Time Historis monitor bersangkutan dengan rentang waktu dinamis.
+   - Tabel Check Logs & Monitoring Logs spesifik untuk monitor tersebut.
+   - Riwayat insiden khusus untuk monitor terkait.
+
+6. Tampilan Halaman Pengelompokan Monitor (`/groups/:name`):
+   - Tampilan monitor yang dikelompokkan berdasarkan cluster/grup tertentu (misal: "Production Core", 
+     "Payment Gateway") lengkap dengan metrik uptime kumulatif grup.
+
+7. Tampilan Halaman Daftar Insiden (`/incidents`):
+   - Daftar tiket gangguan dengan badge status: OPEN (merah menyala), PENDING (kuning investigasi), 
+     dan RESOLVED (hijau terselesaikan).
+   - Filter tab: "All", "Open", "Pending", dan "Resolved".
+   - Informasi monitor yang terdampak, waktu mulai gangguan, durasi downtime, dan pesan error penyebab.
+
+8. Tampilan Halaman Detail Insiden (`/incidents/:id`):
+   - Rincian kronologi insiden, durasi total downtime, dan status alert yang telah dikirim.
+   - Tombol Aksi Penanganan: "Acknowledge" (akui gangguan), "Mark as Pending" (mode investigasi), 
+     dan "Resolve Incident" (tutup insiden manual).
+   - Kolom Catatan Investigasi (Incident Notes) untuk mencatat Root Cause Analysis tim teknis.
+   - Audit Trail & Action Log timeline: mencatat siapa yang meng-acknowledge dan kapan notifikasi terkirim.
+
+9. Tampilan Halaman Saluran Notifikasi (`/notifications`):
+   - Kartu-kartu saluran integrasi (Telegram Bot, Discord Webhook, Slack Webhook, Custom Webhook).
+   - Switch toggle Enable/Disable saluran.
+   - Tombol "🧪 Test Notification" untuk mengirim pesan simulasi ke channel target.
+   - Formulir modal "+ Add Channel" untuk menghubungkan bot token atau webhook URL baru.
+
+10. Tampilan Halaman Log Sistem (`/logs`):
+    - Tampilan stream log aktivitas dan audit pengecekan sistem.
+    - Kontrol filter berdasarkan monitor ID, tingkat keparahan (Info, Warning, Error, Critical), 
+      dan rentang tanggal.
+    - Tombol "Export Logs" ke format CSV/JSON.
+
+11. Tampilan Halaman Pengaturan Retensi Data (`/settings`):
+    - Input konfigurasi masa simpan: Raw Checks Retention (hari), Raw Logs Retention (hari), 
+      Minute/Hour/Day Aggregates Retention (hari).
+    - Panel Manual Aggregation: Trigger agregasi data untuk tanggal tertentu.
+    - Panel Data Cleanup: Tombol "Preview Cleanup (Dry Run)" dan "Execute Cleanup" untuk 
+      membersihkan basis data dari data usang.
+
+12. Tampilan Halaman Manajemen Pengguna (`/users` - Khusus Role Admin):
+    - Tabel daftar pengguna terdaftar beserta peran hak akses (`admin` atau `user`).
+    - Modal tambah pengguna baru, ubah peran, dan hapus akun.
+
+13. Tampilan Halaman Status Publik (`/public`):
+    - Antarmuka bersih tanpa sidebar administrasi, menampilkan indikator kesehatan layanan 
+      publik secara transparan kepada khalayak umum.
+
+14. Tampilan Antarmuka Bot Telegram (2-Way Interactive Bot Layout):
+    - Pesan selamat datang interaktif dengan tombol menu inline: `[ 📊 Status ]`, `[ 📋 Monitors ]`, 
+      `[ 🚨 Incidents ]`, `[ ❓ Help ]`.
+    - Pesan Alert Gangguan: Header darurat berikon merah, nama layanan, target URL, waktu kejadian, 
+      pesan kesalahan teknis, dan jumlah kegagalan retry.
+    - Pesan Pemulihan: Header hijau berikon centang, total durasi downtime, dan response time normal.
+
+
+================================================================================
+I. STRUKTUR SOURCE CODE
+================================================================================
+Berikut adalah struktur pohon direktori (Directory Tree) program komputer yang 
+mencakup komponen Backend (`uptime-monitor/`) dan Frontend (`uptime-frontend/`):
+
+c:\xampp\htdocs\prjctmgng\
+│
+├── uptime-monitor/                     # BACKEND APPLICATION (Laravel 11 & Workers)
+│   ├── app/
+│   │   ├── Console/Commands/           # Artisan CLI & Scheduled Daemons
+│   │   │   ├── AggregateMonitorMetrics.php   # Agregasi data metrik per menit/jam/hari
+│   │   │   ├── CleanupOldMonitorData.php     # Pembersihan retensi data lama hemat 97%
+│   │   │   ├── CleanupOldMonitoringLogs.php  # Pembersihan log audit usang
+│   │   │   ├── CleanupQueueJobs.php          # Pembersih antrean jobs macet
+│   │   │   ├── ManageIncidents.php           # Manajemen tiket insiden via CLI
+│   │   │   ├── MonitorCheckScheduler.php     # Scheduler pemicu cek berkala
+│   │   │   ├── MonitorQueueHealth.php        # Pemantau kesehatan antrean worker
+│   │   │   ├── RunMonitorChecks.php          # Worker daemon eksekusi pengecekan
+│   │   │   ├── RunNotificationWorker.php     # Worker daemon pengiriman notifikasi
+│   │   │   ├── ShowMonitoringLogs.php        # Penampil log real-time di terminal
+│   │   │   ├── TestCriticalAlert.php         # Penguji skenario eskalasi 20x failure
+│   │   │   └── TestMonitoringLogs.php        # Penguji pencatatan audit log
+│   │   │
+│   │   ├── Http/Controllers/Api/       # RESTful API Controllers
+│   │   │   ├── AuthController.php            # Manajemen login, register, JWT token
+│   │   │   ├── DashboardController.php       # Agregasi data metrik & grafik dashboard
+│   │   │   ├── IncidentController.php        # CRUD insiden, ack, resolve, catatan RCA
+│   │   │   ├── MonitorCheckController.php    # Endpoint data riwayat cek latensi
+│   │   │   ├── MonitorController.php         # CRUD monitor, bulk action, pause/resume
+│   │   │   ├── MonitoringLogController.php   # Endpoint filter & ekspor log audit
+│   │   │   ├── NotificationChannelController.php # Setup channel, test alert, webhook
+│   │   │   ├── PublicMonitorController.php   # Endpoint status page publik tanpa auth
+│   │   │   ├── SettingsController.php        # Endpoint konfigurasi retensi & agregasi
+│   │   │   ├── TelegramWebhookController.php # Controller bot Telegram 2-arah & inline
+│   │   │   └── UserManagementController.php  # Manajemen akun & peran pengguna
+│   │   │
+│   │   ├── Jobs/                       # Asynchronous Queue Jobs
+│   │   │   ├── ProcessMonitorCheck.php       # Mesin inti pengecekan protokol & SSL
+│   │   │   └── SendNotification.php          # Mesin pengirim pesan Telegram/Discord/Slack
+│   │   │
+│   │   ├── Models/                     # Eloquent Data Models
+│   │   │   ├── Incident.php                  # Model tiket gangguan & audit alert_log
+│   │   │   ├── Monitor.php                   # Model konfigurasi & status monitor
+│   │   │   ├── MonitorCheck.php              # Model catatan riwayat cek per detik/menit
+│   │   │   ├── MonitorMetric.php             # Model metrik kinerja
+│   │   │   ├── MonitorMetricAggregated.php   # Model ringkasan data agregasi periodik
+│   │   │   ├── MonitoringLog.php             # Model log audit transisi & event sistem
+│   │   │   ├── NotificationChannel.php       # Model channel komunikasi webhook
+│   │   │   └── User.php                      # Model akun pengguna & peran akses
+│   │   │
+│   │   ├── Observers/                  # Event Observers
+│   │   │   ├── MonitorObserver.php           # Auto-dispatch cek instan saat monitor dibuat
+│   │   │   └── NotificationChannelObserver.php # Auto-test webhook saat channel diubah
+│   │   │
+│   │   └── Providers/                  # Service Providers aplikasi
+│   │       ├── AppServiceProvider.php
+│   │       └── EventServiceProvider.php
+│   │
+│   ├── config/                         # Konfigurasi aplikasi (app, database, queue, cors)
+│   ├── database/
+│   │   ├── migrations/                 # Skema tabel basis data (26 migration files)
+│   │   └── seeders/                    # Data awal akun pengguna & sampel monitor
+│   ├── routes/
+│   │   ├── api.php                     # Rute RESTful API sistem
+│   │   ├── console.php                 # Rute jadwal task scheduling
+│   │   └── web.php                     # Rute web standar
+│   ├── start-monitoring.bat            # Script batch eksekusi otomatis semua service
+│   ├── start-optimized-workers.bat     # Script batch eksekusi worker teroptimasi
+│   ├── stop-monitoring.bat             # Script batch penghentian seluruh service
+│   ├── composer.json                   # Dependensi backend PHP
+│   └── README.md                       # Dokumentasi teknis backend
+│
+└── uptime-frontend/                    # FRONTEND APPLICATION (Vue.js 3 & Vite)
+    ├── public/                         # Asset statis dan favicon
+    ├── src/
+    │   ├── assets/                     # Asset grafis dan ikon
+    │   ├── components/                 # Komponen antarmuka modular
+    │   │   ├── HelloWorld.vue          # Komponen dasar
+    │   │   ├── MonitorLogs.vue         # Komponen tabel riwayat log monitor
+    │   │   └── Navbar.vue              # Navigasi utama, header, dan profil pengguna
+    │   │
+    │   ├── views/                      # Tampilan Halaman Utama (Views)
+    │   │   ├── CreateMonitorView.vue   # Halaman pembuatan monitor baru
+    │   │   ├── DashboardView.vue       # Halaman dashboard metrik & grafik
+    │   │   ├── EditMonitorView.vue     # Halaman edit konfigurasi monitor
+    │   │   ├── GroupDetailView.vue     # Halaman detail kelompok monitor
+    │   │   ├── IncidentDetailView.vue  # Halaman investigasi insiden & log RCA
+    │   │   ├── IncidentsView.vue       # Halaman daftar riwayat insiden
+    │   │   ├── LoginView.vue           # Halaman autentikasi login pengguna
+    │   │   ├── LogsView.vue            # Halaman stream audit log sistem
+    │   │   ├── MonitorDetailView.vue   # Halaman detail monitor, SSL, & grafik latensi
+    │   │   ├── MonitorsView.vue        # Halaman tabel manajemen monitor
+    │   │   ├── NotificationChannelsView.vue # Halaman integrasi saluran notifikasi
+    │   │   ├── PublicMonitorsView.vue  # Halaman status publik untuk pengunjung
+    │   │   ├── SettingsView.vue        # Halaman pengaturan retensi & agregasi
+    │   │   └── UsersView.vue           # Halaman manajemen pengguna (Admin)
+    │   │
+    │   ├── router/
+    │   │   └── index.js                # Konfigurasi rute Vue Router & Navigation Guards
+    │   ├── services/
+    │   │   └── api.js                  # Klien Axios dengan auto-token interceptor
+    │   ├── stores/
+    │   │   ├── auth.js                 # Pinia store otentikasi & user session
+    │   │   └── monitors.js             # Pinia store state manajemen monitor
+    │   ├── styles/                     # File modul stylesheet CSS
+    │   ├── style.css                   # Global CSS tokens, tema gelap, & glassmorphism
+    │   ├── App.vue                     # Root Application Component
+    │   └── main.js                     # Entry point inisialisasi Vue, Pinia, dan Router
+    │
+    ├── index.html                      # HTML5 Entry point
+    ├── vite.config.js                  # Konfigurasi build tool Vite
+    ├── package.json                    # Dependensi frontend JavaScript
+    └── README.md                       # Dokumentasi teknis frontend
+
+
+================================================================================
+J. KEUNGGULAN PROGRAM
+================================================================================
+Karya cipta "Uptime Monitoring Service" memiliki sejumlah keunggulan teknis dan 
+inovasi fungsional yang membedakannya dari sistem pemantauan lainnya:
+
+1. Kecepatan Deteksi Instan dengan Antrean Prioritas (2-5 Detik):
+   Menggunakan arsitektur Dual-Queue Worker (`monitor-checks-priority` dengan interval 
+   sleep 1 detik) sehingga setiap penambahan monitor baru, perubahan status, atau 
+   pemicuan manual langsung tampil di layar dalam waktu 2 hingga 5 detik tanpa lag.
+
+2. Fleksibilitas Protokol Pemantauan Komprehensif (6-in-1 Engine):
+   Mendukung pengecekan endpoint HTTP/HTTPS, soket TCP Port, ICMP Ping, validitas masa 
+   aktif sertifikat SSL, pemindaian kata kunci (Keyword Matcher), hingga pemantauan 
+   terbalik cron job melalui push URL Heartbeat unik.
+
+3. Efisiensi Ruang Basis Data Ekstrem (Hemat Storage hingga 97%):
+   Dilengkapi mesin Multi-Tier Data Aggregation yang secara cerdas mengelompokkan 
+   data mentah menjadi ringkasan per menit, jam, dan hari, sehingga sistem dapat 
+   menyimpan riwayat tren performa bertahun-tahun tanpa membebani kapasitas disk.
+
+4. Bot Telegram Interaktif Dua Arah (2-Way Interactive Bot):
+   Tidak sekadar menyiarkan pesan, bot Telegram dilengkapi tombol navigasi (Inline Keyboard) 
+   dan command handler yang memungkinkan teknisi memeriksa status monitor, melihat insiden, 
+   dan menguji latensi langsung dari aplikasi Telegram di ponsel pintar.
+
+5. Mekanisme Anti Alarm Palsu & Eskalasi Insiden Kritis:
+   Menerapkan status transisi `validating` dan toleransi retries bertingkat untuk 
+   menghindari alarm palsu akibat fluktuasi jaringan mikro, serta secara otomatis 
+   memicu eskalasi darurat tingkat tinggi (Critical Outage) ketika kegagalan beruntun 
+   mencapai 20 kali.
+
+6. Pencegahan Concurrency Lock dengan PostgreSQL Advisory Locks:
+   Menggunakan mekanisme penguncian tingkat database (`pg_advisory_lock`) untuk menjamin 
+   tidak ada dua worker yang mengecek monitor yang sama secara bersamaan, memastikan 
+   integritas data dan efisiensi utilisasi CPU.
+
+7. Integrasi Multi-Saluran Simultan dengan Visual Embeds:
+   Mendukung integrasi paralel ke Discord, Slack, Telegram, dan HTTP Webhook kustom 
+   dengan format kartu visual berwana dinamis (Hijau = Pulih, Merah = Gangguan, 
+   Oranye = Peringatan).
+
+8. Keamanan Berstandar Tinggi & Hak Akses Bertingkat (RBAC):
+   Dilengkapi proteksi autentikasi stateless JWT Token dan pembatasan hak akses 
+   ketat antara peran `admin` (kontrol penuh sistem) dan `user` (operator pemantauan).
+
+9. Antarmuka Modern, Responsif, dan Elegan (Vue 3 + Glassmorphism):
+   Dibangun dengan Vue.js 3 Composition API murni dan visualisasi Chart.js yang 
+   responsif di seluruh ukuran layar (desktop, tablet, hingga smartphone).
+
+10. Kemandirian Penuh & Transparansi Publik:
+    Dapat di-deploy secara mandiri (self-hosted) pada infrastruktur on-premise maupun 
+    cloud tanpa biaya lisensi berulang, serta menyediakan Public Status Page untuk 
+    menjaga transparansi layanan kepada publik.
+
+
+================================================================================
+K. KELENGKAPAN
+================================================================================
+Berikut adalah informasi kelengkapan berkas, lokasi penyimpanan kode sumber, 
+tautan akses, dan kredensial pengujian program komputer untuk keperluan pengajuan HAKI:
+
+1. Lokasi Penyimpanan Source Code (Google Drive & Repositori):
+   - Tautan Google Drive : [MASUKKAN_LINK_GOOGLE_DRIVE_SOURCE_CODE_DISINI]
+     (Berisi arsip ZIP lengkap seluruh source code Backend dan Frontend)
+   - Tautan Repositori   : https://github.com/krisna-yudha/Uptime-Monitoring-Service
+     (Repositori pengembangan aktif proyek)
+
+2. Tautan Akses Aplikasi (Web Application URL):
+   - Lingkungan Lokal / Staging : http://localhost:5173
+   - Endpoint API Backend       : http://localhost:8000/api
+   - Halaman Status Publik      : http://localhost:5173/public
+   - Tautan Produksi Online     : [MASUKKAN_LINK_WEBSITE_JIKA_SUDAH_ONLINE_DISINI]
+     (Contoh: https://uptime.domainanda.com)
+
+3. Kredensial Pengujian Akun Sistem (Demo / Testing Credentials):
+   - Akun Super Admin:
+     * Alamat Email  : admin@example.com / admin@uptime.local
+     * Kata Sandi    : password / admin123
+     * Hak Akses     : Penuh (Manajemen Monitor, Insiden, Channel, Settings, & Users)
+   - Akun Operator / User:
+     * Alamat Email  : user@example.com / operator@uptime.local
+     * Kata Sandi    : password / user123
+     * Hak Akses     : Operasional (Monitoring, Insiden, Channel, & Logs)
+
+4. Panduan Singkat Menjalankan Program untuk Pengujian:
+   - Menjalankan di Windows (Satu Langkah Otomatis):
+     1. Buka folder direktori `uptime-monitor`.
+     2. Jalankan file `start-monitoring.bat` (atau `start-optimized-workers.bat`).
+     3. Sistem akan secara otomatis menginisialisasi Server Backend, Antrean Worker, 
+        dan Server Frontend.
+     4. Buka peramban web pada alamat `http://localhost:5173` untuk memulai pengujian.
+   - Menjalankan di Linux (Production):
+     1. Konfigurasi Supervisor menggunakan file template `supervisor-optimized.conf`.
+     2. Aktifkan worker dengan perintah `sudo supervisorctl start uptime-monitor:*`.
+     3. Daftarkan cron scheduler `* * * * * php /path/to/artisan schedule:run`.
+     4. Jalankan build frontend dengan perintah `npm run build` di folder `uptime-frontend`.
+
+5. Catatan Penutup & Pernyataan Keaslian:
+   Seluruh arsitektur, algoritma pengecekan, controller, modul worker antrean ganda, 
+   dan komponen antarmuka pengguna yang terdapat dalam program komputer "Uptime 
+   Monitoring Service" ini dirancang dan dikembangkan sebagai karya cipta orisinal 
+   untuk memajukan efisiensi pengelolaan infrastruktur teknologi informasi.
+
+================================================================================
+                             SELESAI DOKUMEN HAKI
+================================================================================
