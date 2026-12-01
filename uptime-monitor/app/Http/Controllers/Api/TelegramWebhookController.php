@@ -100,7 +100,7 @@ class TelegramWebhookController extends Controller
                 $this->sendHelp($chatId);
                 break;
             default:
-                $this->sendMessage($chatId, "Aksi tidak dikenali: <code>" . $this->e($action) . "</code>");
+                $this->sendMessage($chatId, "⚠️ Aksi tidak dikenali: <code>" . $this->e($action) . "</code>");
         }
     }
 
@@ -111,7 +111,7 @@ class TelegramWebhookController extends Controller
     {
         $parts = explode(' ', trim($command), 2);
         $rawCmd = strtolower($parts[0]);
-        $cmd = explode('@', $rawCmd, 2)[0]; // Support /cmd@BotUsername in group chats
+        $cmd = explode('@', $rawCmd, 2)[0];
         $args = trim($parts[1] ?? '');
 
         Log::info('Handling Telegram command', ['chat_id' => $chatId, 'command' => $cmd, 'args' => $args]);
@@ -168,36 +168,33 @@ class TelegramWebhookController extends Controller
     private function sendStart(string $chatId): void
     {
         $lines = [
-            "<b>UPTIME MONITOR BOT</b>",
-            "───────────────",
-            "Asisten monitoring layanan real-time. Gunakan perintah atau tombol di bawah untuk memeriksa status server, riwayat gangguan, dan statistik uptime.",
+            "🤖 <b>Uptime Monitor Bot</b>",
+            "Pantau status layanan, insiden, dan statistik uptime secara langsung.",
             "",
-            "<b>Menu Utama</b>",
-            "• <code>/status</code> — Ringkasan kesehatan per group",
-            "• <code>/monitors</code> — Daftar ringkas seluruh monitor",
+            "<b>Perintah Utama</b>",
+            "• <code>/status</code> — Status kesehatan per group",
+            "• <code>/monitors</code> — Ringkasan semua monitor",
             "• <code>/groups</code> — Daftar group monitor",
             "• <code>/incidents</code> — Laporan &amp; filter insiden",
             "• <code>/uptime</code> — Statistik uptime 24 jam",
-            "• <code>/help</code> — Panduan lengkap perintah",
+            "• <code>/help</code> — Daftar perintah lengkap",
             "",
-            "<b>Informasi Koneksi</b>",
-            "Chat ID: <code>" . $this->e($chatId) . "</code>",
-            "<i>Masukkan Chat ID ini pada menu Notification Channels di dashboard untuk mengaktifkan alert otomatis.</i>",
+            "🆔 Chat ID: <code>" . $this->e($chatId) . "</code>",
         ];
 
         $keyboard = [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
-                    ['text' => 'Daftar Monitor', 'callback_data' => 'monitors'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
+                    ['text' => '🚨 Insiden', 'callback_data' => 'incidents'],
                 ],
                 [
-                    ['text' => 'Groups', 'callback_data' => 'groups'],
-                    ['text' => 'Incidents', 'callback_data' => 'incidents'],
+                    ['text' => '📁 Groups', 'callback_data' => 'groups'],
+                    ['text' => '📈 Uptime 24h', 'callback_data' => 'uptime'],
                 ],
                 [
-                    ['text' => 'Uptime 24h', 'callback_data' => 'uptime'],
-                    ['text' => 'Panduan', 'callback_data' => 'help'],
+                    ['text' => '📋 Monitors', 'callback_data' => 'monitors'],
+                    ['text' => '❓ Bantuan', 'callback_data' => 'help'],
                 ],
             ],
         ];
@@ -208,43 +205,40 @@ class TelegramWebhookController extends Controller
     private function sendHelp(string $chatId): void
     {
         $lines = [
-            "<b>PANDUAN PERINTAH BOT</b>",
-            "───────────────",
-            "<b>Monitoring &amp; Status</b>",
-            "• <code>/status</code> — Status kesehatan monitor per group",
-            "• <code>/monitors</code> — Ringkasan total monitor aktif/nonaktif",
-            "• <code>/groups</code> — Daftar seluruh group monitor",
-            "• <code>/uptime</code> — Statistik uptime 24 jam terakhir",
-            "• <code>/ping</code> — Cek respons bot &amp; koneksi database",
+            "❓ <b>Panduan Perintah Bot</b>",
+            "",
+            "<b>Monitoring</b>",
+            "• <code>/status</code> — Status monitor per group",
+            "• <code>/monitors</code> — Ringkasan total monitor",
+            "• <code>/groups</code> — Daftar semua group",
+            "• <code>/uptime</code> — Statistik uptime 24 jam",
+            "• <code>/ping</code> — Cek koneksi bot &amp; database",
             "",
             "<b>Pencarian &amp; Detail</b>",
-            "• <code>/search api</code> — Cari monitor (nama, target, group)",
-            "• <code>/monitor API Server</code> — Detail lengkap 1 monitor",
-            "• <code>/group Production</code> — Daftar monitor pada 1 group",
+            "• <code>/search api</code> — Cari monitor",
+            "• <code>/monitor API Server</code> — Detail monitor",
+            "• <code>/group Production</code> — Monitor per group",
             "",
             "<b>Insiden</b>",
             "• <code>/incidents</code> — Menu filter insiden",
-            "• <code>/incidents open</code> — Insiden yang masih down",
-            "• <code>/incidents pending</code> — Insiden sedang ditangani",
-            "• <code>/incidents resolved</code> — Insiden sudah selesai",
-            "• <code>/incident 12</code> — Detail lengkap insiden #12",
+            "• <code>/incidents open</code> — Insiden sedang down",
+            "• <code>/incidents pending</code> — Sedang ditangani",
+            "• <code>/incidents resolved</code> — Sudah selesai",
+            "• <code>/incident 50</code> — Detail insiden #50",
             "",
             "<b>Pengaturan</b>",
-            "• <code>/subscribe</code> — Cara aktifkan notifikasi ke chat ini",
-            "• <code>/unsubscribe</code> — Cara nonaktifkan notifikasi",
-            "",
-            "<i>Catatan: Pencarian bersifat tidak peka huruf besar/kecil dan mendukung nama sebagian.</i>",
+            "• <code>/subscribe</code> / <code>/unsubscribe</code>",
         ];
 
         $keyboard = [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
-                    ['text' => 'Incidents', 'callback_data' => 'incidents'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
+                    ['text' => '🚨 Insiden', 'callback_data' => 'incidents'],
                 ],
                 [
-                    ['text' => 'Groups', 'callback_data' => 'groups'],
-                    ['text' => 'Uptime 24h', 'callback_data' => 'uptime'],
+                    ['text' => '📁 Groups', 'callback_data' => 'groups'],
+                    ['text' => '📈 Uptime 24h', 'callback_data' => 'uptime'],
                 ],
             ],
         ];
@@ -257,13 +251,12 @@ class TelegramWebhookController extends Controller
         $allMonitors = Monitor::where('enabled', true)->get();
 
         if ($allMonitors->isEmpty()) {
-            $this->sendMessage($chatId, "Belum ada monitor aktif yang terdaftar.");
+            $this->sendMessage($chatId, "ℹ️ Belum ada monitor aktif yang terdaftar.");
             return;
         }
 
         $grouped = $allMonitors->groupBy(fn ($m) => $m->group_name ?: 'Uncategorized');
 
-        // Prioritaskan group yang sedang bermasalah (punya monitor down)
         $sortedGroups = $grouped->sortByDesc(function ($groupMonitors) {
             return $groupMonitors->where('last_status', 'down')->count();
         });
@@ -275,7 +268,7 @@ class TelegramWebhookController extends Controller
         $totalGroups = $grouped->count();
         $activeIncidents = Incident::where('resolved', false)->count();
 
-        $perPage = 8;
+        $perPage = 10;
         $totalPages = max(1, (int) ceil($totalGroups / $perPage));
         $currentPage = max(0, min($page, $totalPages - 1));
         $offset = $currentPage * $perPage;
@@ -285,17 +278,15 @@ class TelegramWebhookController extends Controller
         $overallDot = $totalDown > 0 ? '🔴' : ($overallHealth >= 95 ? '🟢' : '🟡');
 
         $lines = [
-            "<b>STATUS MONITORING SISTEM</b>",
-            "<i>Diperbarui: " . now()->format('d M Y, H:i:s') . " WIB</i>",
-            "───────────────",
-            "{$overallDot} <b>Ringkasan Global</b>",
-            "• Total Aktif: <b>{$totalMonitors}</b> monitor ({$totalGroups} group)",
-            "• Status: <b>{$totalUp}</b> Up | <b>{$totalDown}</b> Down" . ($totalUnknown > 0 ? " | <b>{$totalUnknown}</b> Unknown" : ""),
-            "• Kesehatan: <b>" . number_format($overallHealth, 1) . "%</b> | Insiden Aktif: <b>{$activeIncidents}</b>",
+            "📊 <b>Status Sistem</b>",
+            "<i>" . now()->format('d M Y, H:i') . " WIB</i>",
+            "",
+            "{$overallDot} <b>Ringkasan:</b> {$totalUp}/{$totalMonitors} Up · {$totalDown} Down" . ($totalUnknown > 0 ? " · {$totalUnknown} Unknown" : ""),
+            "• Kesehatan: <b>" . number_format($overallHealth, 1) . "%</b> · Group: {$totalGroups} · Insiden Aktif: <b>{$activeIncidents}</b>",
         ];
 
         if ($totalPages > 1) {
-            $lines[] = "• Halaman: <b>" . ($currentPage + 1) . "/{$totalPages}</b>";
+            $lines[] = "• Halaman " . ($currentPage + 1) . " dari {$totalPages}";
         }
 
         $lines[] = "";
@@ -306,42 +297,30 @@ class TelegramWebhookController extends Controller
             $up = $groupMonitors->where('last_status', 'up')->count();
             $downMonitors = $groupMonitors->where('last_status', 'down');
             $down = $downMonitors->count();
-            $unknown = $total - $up - $down;
             $healthPercent = $total > 0 ? ($up / $total) * 100 : 0;
 
             $dot = $down > 0 ? '🔴' : ($healthPercent >= 95 ? '🟢' : ($healthPercent >= 80 ? '🟡' : '🔴'));
 
-            $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b> ({$up}/{$total} Up • " . number_format($healthPercent, 1) . "%)";
-
-            $detailParts = [];
-            if ($down > 0) {
-                $detailParts[] = "Down: {$down}";
-            }
-            if ($unknown > 0) {
-                $detailParts[] = "Unknown: {$unknown}";
-            }
-            if (!empty($detailParts)) {
-                $lines[] = "   " . implode(' | ', $detailParts);
-            }
+            $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b> — {$up}/{$total} Up (" . number_format($healthPercent, 1) . "%)";
 
             if ($down > 0) {
                 $downNames = $downMonitors->take(3)->map(fn ($m) => $this->e($m->name))->implode(', ');
-                $extra = $down > 3 ? " (+" . ($down - 3) . " lainnya)" : '';
-                $lines[] = "   Bermasalah: <code>{$downNames}</code>{$extra}";
+                $extra = $down > 3 ? " +" . ($down - 3) . " lainnya" : '';
+                $lines[] = "   ↳ Down: <code>{$downNames}</code>{$extra}";
             }
         }
 
         $lines[] = "";
-        $lines[] = "<i>Ketik</i> <code>/group nama_group</code> <i>untuk melihat daftar monitor per group.</i>";
+        $lines[] = "💡 Ketik <code>/group nama</code> untuk detail monitor di group.";
 
         $keyboard = ['inline_keyboard' => []];
         if ($totalPages > 1) {
             $nav = [];
             if ($currentPage > 0) {
-                $nav[] = ['text' => '« Sebelumnya', 'callback_data' => 'status:' . ($currentPage - 1)];
+                $nav[] = ['text' => '⬅️ Prev', 'callback_data' => 'status:' . ($currentPage - 1)];
             }
             if ($currentPage < $totalPages - 1) {
-                $nav[] = ['text' => 'Berikutnya »', 'callback_data' => 'status:' . ($currentPage + 1)];
+                $nav[] = ['text' => 'Next ➡️', 'callback_data' => 'status:' . ($currentPage + 1)];
             }
             if (!empty($nav)) {
                 $keyboard['inline_keyboard'][] = $nav;
@@ -349,12 +328,12 @@ class TelegramWebhookController extends Controller
         }
 
         $keyboard['inline_keyboard'][] = [
-            ['text' => 'Refresh', 'callback_data' => 'status:' . $currentPage],
-            ['text' => 'Groups', 'callback_data' => 'groups'],
+            ['text' => '🔄 Refresh', 'callback_data' => 'status:' . $currentPage],
+            ['text' => '📁 Groups', 'callback_data' => 'groups'],
         ];
         $keyboard['inline_keyboard'][] = [
-            ['text' => 'Incidents Open', 'callback_data' => 'incidents:open'],
-            ['text' => 'Uptime 24h', 'callback_data' => 'uptime'],
+            ['text' => '🚨 Insiden Open', 'callback_data' => 'incidents:open'],
+            ['text' => '📈 Uptime 24h', 'callback_data' => 'uptime'],
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines), $keyboard);
@@ -371,40 +350,31 @@ class TelegramWebhookController extends Controller
             $todayCount = Incident::whereDate('started_at', today())->count();
 
             $lines = [
-                "<b>LAPORAN INSIDEN</b>",
-                "───────────────",
-                "<b>Ringkasan Saat Ini</b>",
-                "• 🔴 Open (Down): <b>{$openCount}</b>",
-                "• 🟡 Ditangani (Pending): <b>{$pendingCount}</b>",
-                "• 🟢 Selesai (Resolved): <b>{$resolvedCount}</b>",
-                "• Hari Ini: <b>{$todayCount}</b>",
+                "🚨 <b>Laporan Insiden</b>",
                 "",
-                "<b>Filter Perintah</b>",
-                "• <code>/incidents open</code> — Sedang down",
-                "• <code>/incidents pending</code> — Sedang ditangani",
-                "• <code>/incidents resolved</code> — Sudah selesai",
-                "• <code>/incidents today</code> — Kejadian hari ini",
-                "• <code>/incidents week</code> — 7 hari terakhir",
-                "• <code>/incidents all</code> — 10 insiden terbaru",
-                "• <code>/incident &lt;id&gt;</code> — Detail 1 insiden",
+                "• 🔴 Open (Down): <b>{$openCount}</b>",
+                "• 🟡 Ditangani: <b>{$pendingCount}</b>",
+                "• 🟢 Selesai: <b>{$resolvedCount}</b>",
+                "• 📅 Hari Ini: <b>{$todayCount}</b>",
+                "",
+                "Pilih filter di bawah atau ketik:",
+                "<code>/incidents open</code> · <code>/incidents pending</code> · <code>/incidents resolved</code>",
+                "<code>/incident &lt;id&gt;</code> untuk melihat detail lengkap 1 insiden.",
             ];
 
             $keyboard = [
                 'inline_keyboard' => [
                     [
-                        ['text' => "Open ({$openCount})", 'callback_data' => 'incidents:open'],
-                        ['text' => "Ditangani ({$pendingCount})", 'callback_data' => 'incidents:pending'],
+                        ['text' => "🔴 Open ({$openCount})", 'callback_data' => 'incidents:open'],
+                        ['text' => "🟡 Ditangani ({$pendingCount})", 'callback_data' => 'incidents:pending'],
                     ],
                     [
-                        ['text' => 'Resolved', 'callback_data' => 'incidents:resolved'],
-                        ['text' => 'Hari Ini', 'callback_data' => 'incidents:today'],
+                        ['text' => '🟢 Selesai', 'callback_data' => 'incidents:resolved'],
+                        ['text' => '📅 Hari Ini', 'callback_data' => 'incidents:today'],
                     ],
                     [
-                        ['text' => 'Minggu Ini', 'callback_data' => 'incidents:week'],
-                        ['text' => 'Semua', 'callback_data' => 'incidents:all'],
-                    ],
-                    [
-                        ['text' => 'Kembali ke Status', 'callback_data' => 'status'],
+                        ['text' => '📋 Semua (Terbaru)', 'callback_data' => 'incidents:all'],
+                        ['text' => '📊 Status', 'callback_data' => 'status'],
                     ],
                 ],
             ];
@@ -422,11 +392,11 @@ class TelegramWebhookController extends Controller
                 break;
             case 'pending':
                 $query->whereIn('status', ['pending', 'investigating']);
-                $filterText = 'Ditangani (Pending)';
+                $filterText = 'Ditangani';
                 break;
             case 'resolved':
                 $query->where('status', 'resolved');
-                $filterText = 'Selesai (Resolved)';
+                $filterText = 'Selesai';
                 break;
             case 'today':
                 $query->whereDate('started_at', today());
@@ -437,22 +407,20 @@ class TelegramWebhookController extends Controller
                 $filterText = '7 Hari Terakhir';
                 break;
             default:
-                $filterText = 'Semua';
+                $filterText = 'Semua Terbaru';
                 break;
         }
 
         $total = (clone $query)->count();
-        $incidents = $query->limit(8)->get();
+        $incidents = $query->limit(6)->get();
 
         if ($incidents->isEmpty()) {
-            $msg = $filterText !== 'Semua'
-                ? "Tidak ada insiden untuk filter <b>" . $this->e($filterText) . "</b>."
-                : "Tidak ada insiden tercatat.";
+            $msg = "✅ Tidak ada insiden untuk filter <b>" . $this->e($filterText) . "</b>.";
             $this->sendMessage($chatId, $msg, [
                 'inline_keyboard' => [
                     [
-                        ['text' => 'Semua Insiden', 'callback_data' => 'incidents:all'],
-                        ['text' => 'Menu Filter', 'callback_data' => 'incidents'],
+                        ['text' => '📋 Semua Insiden', 'callback_data' => 'incidents:all'],
+                        ['text' => '🔙 Menu Filter', 'callback_data' => 'incidents'],
                     ],
                 ],
             ]);
@@ -460,15 +428,17 @@ class TelegramWebhookController extends Controller
         }
 
         $lines = [
-            "<b>DAFTAR INSIDEN</b> — " . $this->e($filterText),
+            "🚨 <b>Daftar Insiden — " . $this->e($filterText) . "</b>",
             "<i>Menampilkan {$incidents->count()} dari {$total} insiden</i>",
-            "───────────────",
+            "",
         ];
+
+        $detailButtons = [];
 
         foreach ($incidents as $index => $incident) {
             $num = $index + 1;
             $status = $incident->status ?: 'open';
-            $statusTag = match ($status) {
+            $statusBadge = match ($status) {
                 'open' => '🔴 DOWN',
                 'pending', 'investigating' => '🟡 DITANGANI',
                 'resolved' => '🟢 SELESAI',
@@ -478,82 +448,92 @@ class TelegramWebhookController extends Controller
             $monitorName = $this->e($incident->monitor?->name ?? "Monitor #{$incident->monitor_id}");
             $group = $this->e($incident->monitor?->group_name ?: 'Uncategorized');
             $type = strtoupper((string) ($incident->monitor?->type ?? 'http'));
-            $target = $this->e(Str::limit((string) ($incident->monitor?->target ?? '-'), 45));
 
             $startedAt = Carbon::parse($incident->started_at);
-            $endedRaw = $incident->ended_at ?? $incident->resolved_at ?? null;
+            $endedRaw = $incident->ended_at ?? null;
 
             if ($endedRaw) {
                 $endedAt = Carbon::parse($endedRaw);
-                $durationText = $this->formatDuration($endedAt->diffInSeconds($startedAt));
-                $timeLine = $startedAt->format('d/m H:i') . " → " . $endedAt->format('d/m H:i') . " ({$durationText})";
+                $durationSeconds = $this->diffSecondsAbs($startedAt, $endedAt);
+                $durationText = $this->formatDuration($durationSeconds);
+                $timeLine = $startedAt->format('d/m H:i') . " – " . $endedAt->format('H:i') . " (<b>{$durationText}</b>)";
             } else {
-                $durationText = $this->formatDuration(now()->diffInSeconds($startedAt));
-                $timeLine = $startedAt->format('d/m H:i') . " (berlangsung {$durationText})";
+                $durationSeconds = $this->diffSecondsAbs($startedAt, now());
+                $durationText = $this->formatDuration($durationSeconds);
+                $timeLine = $startedAt->format('d/m H:i') . " · Berlangsung <b>{$durationText}</b>";
             }
 
-            $lines[] = "<b>{$num}. {$monitorName}</b> [<code>#{$incident->id}</code>] • {$statusTag}";
-            $lines[] = "   Group: {$group} | Tipe: {$type}";
-            $lines[] = "   Target: <code>{$target}</code>";
-            $lines[] = "   Waktu: {$timeLine}";
+            $lines[] = "<b>{$num}. {$monitorName}</b> (#{$incident->id}) · {$statusBadge}";
+            $lines[] = "   📁 {$group} · {$type}";
+            $lines[] = "   🕒 {$timeLine}";
 
             if ($incident->acknowledged_by) {
-                $lines[] = "   PIC: " . $this->e($incident->acknowledged_by);
+                $lines[] = "   👤 PIC: " . $this->e($incident->acknowledged_by);
             }
 
-            $reason = $incident->description ?: $incident->monitor?->error_message ?: $incident->monitor?->last_error;
-            if ($reason) {
-                $lines[] = "   Penyebab: <i>" . $this->e(Str::limit(trim($reason), 90)) . "</i>";
+            $rawReason = $incident->description ?: $incident->monitor?->error_message ?: $incident->monitor?->last_error;
+            $cleanReason = $this->cleanReason($rawReason, 85);
+            if ($cleanReason !== '') {
+                $lines[] = "   💬 <i>" . $this->e($cleanReason) . "</i>";
             }
             $lines[] = "";
+
+            if ($index < 4) {
+                $detailButtons[] = [
+                    'text' => "Detail #{$incident->id}",
+                    'callback_data' => "incident:{$incident->id}",
+                ];
+            }
         }
 
-        $lines[] = "<i>Ketik</i> <code>/incident &lt;id&gt;</code> <i>untuk melihat detail &amp; log aktivitas.</i>";
+        $lines[] = "💡 Pilih tombol detail di bawah atau ketik <code>/incident &lt;id&gt;</code>.";
 
-        $keyboard = [
-            'inline_keyboard' => [
-                [
-                    ['text' => 'Open', 'callback_data' => 'incidents:open'],
-                    ['text' => 'Ditangani', 'callback_data' => 'incidents:pending'],
-                    ['text' => 'Resolved', 'callback_data' => 'incidents:resolved'],
-                ],
-                [
-                    ['text' => 'Hari Ini', 'callback_data' => 'incidents:today'],
-                    ['text' => 'Refresh', 'callback_data' => 'incidents:' . $cleanFilter],
-                    ['text' => 'Menu Filter', 'callback_data' => 'incidents'],
-                ],
-            ],
+        $keyboardRows = [];
+        for ($i = 0; $i < count($detailButtons); $i += 2) {
+            $row = [$detailButtons[$i]];
+            if (isset($detailButtons[$i + 1])) {
+                $row[] = $detailButtons[$i + 1];
+            }
+            $keyboardRows[] = $row;
+        }
+        $keyboardRows[] = [
+            ['text' => '🔴 Open', 'callback_data' => 'incidents:open'],
+            ['text' => '🟡 Ditangani', 'callback_data' => 'incidents:pending'],
+            ['text' => '🟢 Selesai', 'callback_data' => 'incidents:resolved'],
+        ];
+        $keyboardRows[] = [
+            ['text' => '🔄 Refresh', 'callback_data' => 'incidents:' . $cleanFilter],
+            ['text' => '📋 Menu Filter', 'callback_data' => 'incidents'],
         ];
 
-        $this->sendMessage($chatId, implode("\n", $lines), $keyboard);
+        $this->sendMessage($chatId, implode("\n", $lines), ['inline_keyboard' => $keyboardRows]);
     }
 
     private function sendIncidentDetail(string $chatId, string $idInput): void
     {
         $cleanId = trim(ltrim($idInput, '#'));
         if ($cleanId === '' || !ctype_digit($cleanId)) {
-            $this->sendMessage($chatId, "Masukkan ID insiden yang valid.\nContoh: <code>/incident 12</code>");
+            $this->sendMessage($chatId, "Masukkan ID insiden yang valid.\nContoh: <code>/incident 50</code>");
             return;
         }
 
         $incident = Incident::with('monitor')->find((int) $cleanId);
         if (!$incident) {
-            $this->sendMessage($chatId, "Insiden <code>#{$this->e($cleanId)}</code> tidak ditemukan.");
+            $this->sendMessage($chatId, "⚠️ Insiden <code>#{$this->e($cleanId)}</code> tidak ditemukan.");
             return;
         }
 
         $status = $incident->status ?: 'open';
         $statusLabel = match ($status) {
-            'open' => '🔴 DOWN / OPEN',
+            'open' => '🔴 DOWN (Open)',
             'pending', 'investigating' => '🟡 DITANGANI',
             'resolved' => '🟢 SELESAI',
             default => strtoupper($status),
         };
 
         $startedAt = Carbon::parse($incident->started_at);
-        $endedRaw = $incident->ended_at ?? null;
-        $endedAt = $endedRaw ? Carbon::parse($endedRaw) : null;
-        $durationText = $this->formatDuration(($endedAt ?? now())->diffInSeconds($startedAt));
+        $endedAt = $incident->ended_at ? Carbon::parse($incident->ended_at) : null;
+        $durationText = $this->formatDuration($this->diffSecondsAbs($startedAt, $endedAt ?? now()));
 
         $monitorName = $this->e($incident->monitor?->name ?? "Monitor #{$incident->monitor_id}");
         $group = $this->e($incident->monitor?->group_name ?: 'Uncategorized');
@@ -561,18 +541,18 @@ class TelegramWebhookController extends Controller
         $target = $this->e((string) ($incident->monitor?->target ?? '-'));
 
         $lines = [
-            "<b>DETAIL INSIDEN #{$incident->id}</b>",
-            "───────────────",
+            "🔎 <b>Detail Insiden #{$incident->id}</b>",
+            "",
             "<b>Monitor:</b> {$monitorName}",
-            "<b>Group:</b> {$group} | <b>Tipe:</b> {$type}",
+            "<b>Group:</b> {$group} · <b>Tipe:</b> {$type}",
             "<b>Target:</b> <code>{$target}</code>",
             "",
-            "<b>Status Penanganan</b>",
+            "<b>Ringkasan</b>",
             "• Status: <b>{$statusLabel}</b>",
             "• Alert Status: " . $this->e($incident->alert_status ?: 'none'),
             "• Mulai: " . $startedAt->format('d M Y, H:i:s') . " WIB",
             "• Selesai: " . ($endedAt ? $endedAt->format('d M Y, H:i:s') . " WIB" : "Masih berlangsung"),
-            "• Total Durasi: <b>{$durationText}</b>",
+            "• Durasi: <b>{$durationText}</b>",
         ];
 
         if ($incident->acknowledged_by || $incident->acknowledged_at) {
@@ -580,31 +560,32 @@ class TelegramWebhookController extends Controller
             $lines[] = "• PIC: <b>" . $this->e($incident->acknowledged_by ?: '-') . "</b> ({$ackAt})";
         }
 
-        if ($incident->description) {
+        $cleanDesc = $this->cleanReason($incident->description, 240);
+        if ($cleanDesc !== '') {
             $lines[] = "";
-            $lines[] = "<b>Deskripsi</b>";
-            $lines[] = "<i>" . $this->e(Str::limit(trim($incident->description), 260)) . "</i>";
+            $lines[] = "<b>Penyebab / Deskripsi</b>";
+            $lines[] = "<i>" . $this->e($cleanDesc) . "</i>";
         }
 
-        $lastErr = $incident->monitor?->error_message ?? $incident->monitor?->last_error;
-        if ($lastErr) {
+        $lastErr = $this->cleanReason($incident->monitor?->error_message ?? $incident->monitor?->last_error, 240);
+        if ($lastErr !== '' && $lastErr !== $cleanDesc) {
             $lines[] = "";
             $lines[] = "<b>Error Terakhir Monitor</b>";
-            $lines[] = "<pre>" . $this->e(Str::limit(trim($lastErr), 260)) . "</pre>";
+            $lines[] = "<code>" . $this->e($lastErr) . "</code>";
         }
 
         $logs = is_array($incident->alert_log) ? $incident->alert_log : [];
         if (!empty($logs)) {
             $lines[] = "";
-            $lines[] = "<b>Aktivitas Terbaru (" . count($logs) . " total)</b>";
+            $lines[] = "<b>Aktivitas Terbaru (" . count($logs) . " entri)</b>";
             foreach (array_slice(array_reverse($logs), 0, 3) as $entry) {
                 $ts = isset($entry['timestamp']) ? Carbon::parse($entry['timestamp'])->format('d/m H:i') : '-';
-                $msg = $this->e(Str::limit((string) ($entry['message'] ?? '-'), 90));
+                $msg = $this->e(Str::limit((string) ($entry['message'] ?? '-'), 85));
                 $meta = $entry['metadata'] ?? [];
                 $note = $meta['note'] ?? $meta['resolution_note'] ?? $meta['note_content'] ?? null;
                 $lines[] = "• [{$ts}] {$msg}";
                 if ($note && $note !== 'No additional notes' && $note !== 'No resolution notes') {
-                    $lines[] = "  Catatan: <i>" . $this->e(Str::limit((string) $note, 90)) . "</i>";
+                    $lines[] = "  ↳ Catatan: <i>" . $this->e(Str::limit((string) $note, 85)) . "</i>";
                 }
             }
         }
@@ -612,12 +593,12 @@ class TelegramWebhookController extends Controller
         $keyboard = [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Refresh', 'callback_data' => "incident:{$incident->id}"],
-                    ['text' => 'Detail Monitor', 'callback_data' => "monitor:{$incident->monitor_id}"],
+                    ['text' => '🔄 Refresh', 'callback_data' => "incident:{$incident->id}"],
+                    ['text' => '🖥️ Detail Monitor', 'callback_data' => "monitor:{$incident->monitor_id}"],
                 ],
                 [
-                    ['text' => 'Daftar Insiden', 'callback_data' => 'incidents:open'],
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
+                    ['text' => '🚨 Insiden Open', 'callback_data' => 'incidents:open'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
                 ],
             ],
         ];
@@ -630,7 +611,7 @@ class TelegramWebhookController extends Controller
         $monitors = Monitor::all();
 
         if ($monitors->isEmpty()) {
-            $this->sendMessage($chatId, "Belum ada monitor yang terdaftar.");
+            $this->sendMessage($chatId, "ℹ️ Belum ada monitor yang terdaftar.");
             return;
         }
 
@@ -643,36 +624,33 @@ class TelegramWebhookController extends Controller
         $totalDown = $monitors->where('last_status', 'down')->count();
 
         $lines = [
-            "<b>RINGKASAN MONITOR</b>",
-            "───────────────",
-            "• Total: <b>{$totalMonitors}</b> monitor ({$totalEnabled} aktif, {$totalPaused} nonaktif)",
-            "• Status: <b>{$totalUp}</b> Up | <b>{$totalDown}</b> Down",
-            "• Total Group: <b>{$grouped->count()}</b>",
+            "📋 <b>Ringkasan Monitor</b>",
+            "• Total: <b>{$totalMonitors}</b> ({$totalEnabled} aktif, {$totalPaused} nonaktif)",
+            "• Live: 🟢 <b>{$totalUp}</b> Up · 🔴 <b>{$totalDown}</b> Down · {$grouped->count()} Group",
             "",
-            "<b>Daftar per Group</b>",
+            "<b>Daftar Group</b>",
         ];
 
         foreach ($grouped as $groupName => $groupMonitors) {
             $total = $groupMonitors->count();
-            $enabled = $groupMonitors->where('enabled', true)->count();
             $up = $groupMonitors->where('last_status', 'up')->count();
             $down = $groupMonitors->where('last_status', 'down')->count();
             $dot = $down > 0 ? '🔴' : ($up === $total ? '🟢' : '🟡');
 
-            $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b> — {$total} monitor ({$enabled} aktif | {$up} Up, {$down} Down)";
+            $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b> — {$up}/{$total} Up" . ($down > 0 ? " ({$down} Down)" : "");
         }
 
         $lines[] = "";
-        $lines[] = "<i>Ketik</i> <code>/group nama_group</code> <i>atau</i> <code>/monitor nama_monitor</code> <i>untuk detail.</i>";
+        $lines[] = "💡 Ketik <code>/group nama</code> atau <code>/monitor nama</code> untuk detail.";
 
         $keyboard = [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Groups', 'callback_data' => 'groups'],
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
+                    ['text' => '📁 Groups', 'callback_data' => 'groups'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
                 ],
                 [
-                    ['text' => 'Refresh', 'callback_data' => 'monitors'],
+                    ['text' => '🔄 Refresh', 'callback_data' => 'monitors'],
                 ],
             ],
         ];
@@ -685,7 +663,7 @@ class TelegramWebhookController extends Controller
         $monitors = Monitor::where('enabled', true)->get();
 
         if ($monitors->isEmpty()) {
-            $this->sendMessage($chatId, "Tidak ada monitor aktif.");
+            $this->sendMessage($chatId, "ℹ️ Tidak ada monitor aktif.");
             return;
         }
 
@@ -699,9 +677,9 @@ class TelegramWebhookController extends Controller
         foreach ($monitors as $monitor) {
             $uptime = $this->calculateMonitorUptime($monitor);
             if ($uptime < 90) {
-                $poor[] = ['id' => $monitor->id, 'name' => $monitor->name, 'uptime' => $uptime];
+                $poor[] = ['name' => $monitor->name, 'uptime' => $uptime];
             } elseif ($uptime < 95) {
-                $warning[] = ['id' => $monitor->id, 'name' => $monitor->name, 'uptime' => $uptime];
+                $warning[] = ['name' => $monitor->name, 'uptime' => $uptime];
             } elseif ($uptime < 99) {
                 $goodCount++;
             } else {
@@ -713,21 +691,21 @@ class TelegramWebhookController extends Controller
         }
 
         $avgUptime = $count > 0 ? $totalUptime / $count : 0;
-        $avgDot = $avgUptime >= 99 ? '🟢' : ($avgUptime >= 95 ? '🟢' : ($avgUptime >= 90 ? '🟡' : '🔴'));
+        $avgDot = $avgUptime >= 95 ? '🟢' : ($avgUptime >= 90 ? '🟡' : '🔴');
 
         $lines = [
-            "<b>STATISTIK UPTIME (24 JAM)</b>",
-            "───────────────",
-            "{$avgDot} Rata-rata Uptime: <b>" . number_format($avgUptime, 2) . "%</b> ({$count} monitor aktif)",
-            "• Prima (≥ 99%): <b>{$excellentCount}</b> monitor",
-            "• Baik (95–98.9%): <b>{$goodCount}</b> monitor",
-            "• Peringatan (90–94.9%): <b>" . count($warning) . "</b> monitor",
-            "• Kritis (&lt; 90%): <b>" . count($poor) . "</b> monitor",
+            "📈 <b>Statistik Uptime (24 Jam)</b>",
+            "",
+            "{$avgDot} Rata-rata: <b>" . number_format($avgUptime, 2) . "%</b> ({$count} monitor aktif)",
+            "• Prima (≥ 99%): <b>{$excellentCount}</b>",
+            "• Baik (95–98.9%): <b>{$goodCount}</b>",
+            "• Peringatan (90–94.9%): <b>" . count($warning) . "</b>",
+            "• Kritis (&lt; 90%): <b>" . count($poor) . "</b>",
         ];
 
         if (!empty($poor)) {
             $lines[] = "";
-            $lines[] = "<b>🔴 Perlu Perhatian (&lt; 90%)</b>";
+            $lines[] = "🔴 <b>Perlu Perhatian (&lt; 90%)</b>";
             foreach (array_slice($poor, 0, 8) as $m) {
                 $lines[] = "• " . $this->e($m['name']) . ": <b>" . number_format($m['uptime'], 2) . "%</b>";
             }
@@ -735,7 +713,7 @@ class TelegramWebhookController extends Controller
 
         if (!empty($warning)) {
             $lines[] = "";
-            $lines[] = "<b>🟡 Peringatan (90–94.9%)</b>";
+            $lines[] = "🟡 <b>Peringatan (90–94.9%)</b>";
             foreach (array_slice($warning, 0, 8) as $m) {
                 $lines[] = "• " . $this->e($m['name']) . ": <b>" . number_format($m['uptime'], 2) . "%</b>";
             }
@@ -744,12 +722,12 @@ class TelegramWebhookController extends Controller
         $keyboard = [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Refresh', 'callback_data' => 'uptime'],
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
+                    ['text' => '🔄 Refresh', 'callback_data' => 'uptime'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
                 ],
                 [
-                    ['text' => 'Groups', 'callback_data' => 'groups'],
-                    ['text' => 'Incidents', 'callback_data' => 'incidents'],
+                    ['text' => '📁 Groups', 'callback_data' => 'groups'],
+                    ['text' => '🚨 Insiden', 'callback_data' => 'incidents'],
                 ],
             ],
         ];
@@ -794,7 +772,7 @@ class TelegramWebhookController extends Controller
             $startedAt = Carbon::parse($incident->started_at)->max($last24Hours);
             $endedAt = $incident->ended_at ? Carbon::parse($incident->ended_at) : now();
             if ($endedAt->greaterThan($startedAt)) {
-                $totalDowntimeSeconds += $endedAt->diffInSeconds($startedAt);
+                $totalDowntimeSeconds += $this->diffSecondsAbs($startedAt, $endedAt);
             }
         }
 
@@ -807,16 +785,15 @@ class TelegramWebhookController extends Controller
         $monitors = Monitor::all();
 
         if ($monitors->isEmpty()) {
-            $this->sendMessage($chatId, "Belum ada monitor yang terdaftar.");
+            $this->sendMessage($chatId, "ℹ️ Belum ada monitor yang terdaftar.");
             return;
         }
 
         $grouped = $monitors->groupBy(fn ($m) => $m->group_name ?: 'Uncategorized');
 
         $lines = [
-            "<b>DAFTAR GROUP MONITOR</b>",
-            "<i>Total {$grouped->count()} group</i>",
-            "───────────────",
+            "📁 <b>Daftar Group Monitor</b> ({$grouped->count()} group)",
+            "",
         ];
 
         $buttons = [];
@@ -824,18 +801,16 @@ class TelegramWebhookController extends Controller
 
         foreach ($grouped as $groupName => $groupMonitors) {
             $total = $groupMonitors->count();
-            $active = $groupMonitors->where('enabled', true)->count();
             $up = $groupMonitors->where('last_status', 'up')->count();
             $down = $groupMonitors->where('last_status', 'down')->count();
             $healthPercent = $total > 0 ? ($up / $total) * 100 : 0;
             $dot = $down > 0 ? '🔴' : ($healthPercent >= 95 ? '🟢' : '🟡');
 
-            $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b>";
-            $lines[] = "   Monitor: {$total} ({$active} aktif) | Up: {$up} | Down: {$down} | Health: " . number_format($healthPercent, 1) . "%";
+            $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b> — {$up}/{$total} Up (" . number_format($healthPercent, 1) . "%)";
 
             if ($count < 10) {
                 $buttons[] = [
-                    'text' => Str::limit((string) $groupName, 22) . " ({$up}/{$total})",
+                    'text' => Str::limit((string) $groupName, 20) . " ({$up}/{$total})",
                     'callback_data' => "group:{$groupName}",
                 ];
                 $count++;
@@ -843,7 +818,7 @@ class TelegramWebhookController extends Controller
         }
 
         $lines[] = "";
-        $lines[] = "<i>Pilih tombol di bawah atau ketik</i> <code>/group nama_group</code>.";
+        $lines[] = "💡 Pilih tombol di bawah atau ketik <code>/group nama</code>.";
 
         $keyboard = ['inline_keyboard' => []];
         for ($i = 0; $i < count($buttons); $i += 2) {
@@ -854,8 +829,8 @@ class TelegramWebhookController extends Controller
             $keyboard['inline_keyboard'][] = $row;
         }
         $keyboard['inline_keyboard'][] = [
-            ['text' => 'Refresh', 'callback_data' => 'groups'],
-            ['text' => 'Status Sistem', 'callback_data' => 'status'],
+            ['text' => '🔄 Refresh', 'callback_data' => 'groups'],
+            ['text' => '📊 Status', 'callback_data' => 'status'],
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines), $keyboard);
@@ -884,7 +859,7 @@ class TelegramWebhookController extends Controller
                 ->pluck('group_name')
                 ->toArray();
 
-            $lines = ["Group tidak ditemukan: <code>" . $this->e($cleanName) . "</code>"];
+            $lines = ["⚠️ Group tidak ditemukan: <code>" . $this->e($cleanName) . "</code>"];
             if (!empty($availableGroups)) {
                 $lines[] = "";
                 $lines[] = "<b>Group tersedia:</b>";
@@ -900,13 +875,12 @@ class TelegramWebhookController extends Controller
         $up = $monitors->where('last_status', 'up')->count();
         $down = $monitors->where('last_status', 'down')->count();
         $total = $monitors->count();
-        $unknown = $total - $up - $down;
         $healthPercent = $total > 0 ? ($up / $total) * 100 : 0;
 
         $lines = [
-            "<b>GROUP: " . $this->e($actualGroup) . "</b>",
-            "Total: {$total} monitor | Up: {$up} | Down: {$down}" . ($unknown > 0 ? " | Unknown: {$unknown}" : "") . " | Health: " . number_format($healthPercent, 1) . "%",
-            "───────────────",
+            "📁 <b>Group: " . $this->e($actualGroup) . "</b>",
+            "{$up}/{$total} Up · {$down} Down · Health " . number_format($healthPercent, 1) . "%",
+            "",
         ];
 
         $monitorIds = $monitors->pluck('id')->all();
@@ -916,7 +890,9 @@ class TelegramWebhookController extends Controller
             ->unique('monitor_id')
             ->keyBy('monitor_id');
 
-        foreach ($monitors->take(15) as $monitor) {
+        $detailButtons = [];
+
+        foreach ($monitors->take(12) as $idx => $monitor) {
             $status = $monitor->last_status ?? 'unknown';
             $dot = !$monitor->enabled ? '⏸' : ($status === 'up' ? '🟢' : ($status === 'down' ? '🔴' : '⚪'));
             $type = strtoupper((string) $monitor->type);
@@ -927,42 +903,53 @@ class TelegramWebhookController extends Controller
             $httpStr = $check?->http_status ? "HTTP {$check->http_status}" : null;
             $lastCheckStr = $monitor->last_checked_at
                 ? Carbon::parse($monitor->last_checked_at)->diffForHumans()
-                : 'Belum dicek';
+                : 'belum dicek';
 
             $lines[] = "{$dot} <b>" . $this->e($monitor->name) . "</b> (" . ($monitor->enabled ? strtoupper($status) : 'PAUSED') . ")";
-            $lines[] = "   {$type}: <code>" . $this->e(Str::limit((string) $monitor->target, 45)) . "</code>";
-            $metrics = ["Uptime 24h: {$uptime}%", "Latency: {$latencyStr}"];
+            $metrics = ["{$type}", "Uptime {$uptime}%", "Latency {$latencyStr}"];
             if ($httpStr) {
                 $metrics[] = $httpStr;
             }
-            $lines[] = "   " . implode(' | ', $metrics);
-            $lines[] = "   Interval: {$monitor->interval_seconds}s | Cek terakhir: {$lastCheckStr}";
+            $lines[] = "   " . implode(' · ', $metrics) . " · {$lastCheckStr}";
 
-            if ($status === 'down' && ($monitor->error_message || $monitor->last_error)) {
-                $err = Str::limit((string) ($monitor->error_message ?? $monitor->last_error), 80);
-                $lines[] = "   Error: <i>" . $this->e($err) . "</i>";
+            if ($status === 'down') {
+                $cleanErr = $this->cleanReason($monitor->error_message ?? $monitor->last_error, 75);
+                if ($cleanErr !== '') {
+                    $lines[] = "   💬 <i>" . $this->e($cleanErr) . "</i>";
+                }
             }
             $lines[] = "";
+
+            if ($idx < 4) {
+                $detailButtons[] = [
+                    'text' => Str::limit($monitor->name, 20),
+                    'callback_data' => "monitor:{$monitor->id}",
+                ];
+            }
         }
 
-        if ($total > 15) {
-            $lines[] = "<i>Menampilkan 15 dari {$total} monitor. Gunakan</i> <code>/monitor nama</code> <i>untuk detail spesifik.</i>";
+        if ($total > 12) {
+            $lines[] = "<i>Menampilkan 12 dari {$total} monitor. Gunakan</i> <code>/monitor nama</code> <i>untuk detail.</i>";
         }
 
-        $keyboard = [
-            'inline_keyboard' => [
-                [
-                    ['text' => 'Refresh', 'callback_data' => "group:{$actualGroup}"],
-                    ['text' => 'Semua Group', 'callback_data' => 'groups'],
-                ],
-                [
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
-                    ['text' => 'Incidents', 'callback_data' => 'incidents'],
-                ],
-            ],
+        $keyboardRows = [];
+        for ($i = 0; $i < count($detailButtons); $i += 2) {
+            $row = [$detailButtons[$i]];
+            if (isset($detailButtons[$i + 1])) {
+                $row[] = $detailButtons[$i + 1];
+            }
+            $keyboardRows[] = $row;
+        }
+        $keyboardRows[] = [
+            ['text' => '🔄 Refresh', 'callback_data' => "group:{$actualGroup}"],
+            ['text' => '📁 Semua Group', 'callback_data' => 'groups'],
+        ];
+        $keyboardRows[] = [
+            ['text' => '📊 Status', 'callback_data' => 'status'],
+            ['text' => '🚨 Insiden', 'callback_data' => 'incidents'],
         ];
 
-        $this->sendMessage($chatId, implode("\n", $lines), $keyboard);
+        $this->sendMessage($chatId, implode("\n", $lines), ['inline_keyboard' => $keyboardRows]);
     }
 
     private function sendMonitorDetail(string $chatId, string $search): void
@@ -984,9 +971,9 @@ class TelegramWebhookController extends Controller
             $similar = Monitor::whereRaw('LOWER(name) LIKE LOWER(?)', ["%{$cleanSearch}%"])
                 ->orWhereRaw('LOWER(target) LIKE LOWER(?)', ["%{$cleanSearch}%"])
                 ->limit(5)
-                ->get(['id', 'name', 'group_name']);
+                ->get(['name', 'group_name']);
 
-            $lines = ["Monitor tidak ditemukan: <code>" . $this->e($cleanSearch) . "</code>"];
+            $lines = ["⚠️ Monitor tidak ditemukan: <code>" . $this->e($cleanSearch) . "</code>"];
             if ($similar->isNotEmpty()) {
                 $lines[] = "";
                 $lines[] = "<b>Monitor yang mirip:</b>";
@@ -1025,17 +1012,16 @@ class TelegramWebhookController extends Controller
             ->get(['id', 'status', 'started_at', 'ended_at']);
 
         $lines = [
-            "{$dot} <b>DETAIL MONITOR: " . $this->e($monitor->name) . "</b>",
-            "───────────────",
-            "<b>Informasi Konfigurasi</b>",
-            "• ID: <code>#{$monitor->id}</code> | Status Monitoring: <b>{$stateText}</b>",
-            "• Group: " . $this->e($monitor->group_name ?: 'Uncategorized'),
-            "• Tipe: " . strtoupper((string) $monitor->type) . ($monitor->priority ? " | Prioritas: P{$monitor->priority}" : ""),
-            "• Target: <code>" . $this->e((string) $targetDisplay) . "</code>",
-            "• Interval Cek: {$monitor->interval_seconds}s | Timeout: " . round(($monitor->timeout_ms ?? 5000) / 1000, 1) . "s | Retries: " . ($monitor->retries ?? 0),
+            "{$dot} <b>" . $this->e($monitor->name) . "</b> (#{$monitor->id})",
             "",
-            "<b>Status &amp; Performa Terkini</b>",
-            "• Status Live: <b>" . strtoupper($status) . "</b>" . ($monitor->consecutive_failures > 0 ? " ({$monitor->consecutive_failures}x gagal beruntun)" : ""),
+            "<b>Konfigurasi</b>",
+            "• Status: {$stateText} · Group: " . $this->e($monitor->group_name ?: 'Uncategorized'),
+            "• Tipe: " . strtoupper((string) $monitor->type) . ($monitor->priority ? " · Prioritas P{$monitor->priority}" : ""),
+            "• Target: <code>" . $this->e((string) $targetDisplay) . "</code>",
+            "• Cek tiap {$monitor->interval_seconds}s · Timeout " . round(($monitor->timeout_ms ?? 5000) / 1000, 1) . "s",
+            "",
+            "<b>Status Terkini</b>",
+            "• Live: <b>" . strtoupper($status) . "</b>" . ($monitor->consecutive_failures > 0 ? " ({$monitor->consecutive_failures}x gagal beruntun)" : ""),
         ];
 
         if ($monitor->last_checked_at) {
@@ -1045,55 +1031,61 @@ class TelegramWebhookController extends Controller
             $lines[] = "• Cek Terakhir: Belum pernah dicek";
         }
 
+        $perfParts = [];
         if ($latestCheck?->http_status) {
-            $lines[] = "• HTTP Status Terakhir: <code>{$latestCheck->http_status}</code>";
+            $perfParts[] = "HTTP {$latestCheck->http_status}";
         }
         if ($latestCheck?->latency_ms !== null) {
-            $lines[] = "• Latency Terakhir: <b>{$latestCheck->latency_ms} ms</b>";
+            $perfParts[] = "Latency {$latestCheck->latency_ms} ms";
         }
+        if (!empty($perfParts)) {
+            $lines[] = "• Respon: " . implode(' · ', $perfParts);
+        }
+
         if ($monitor->ssl_cert_expiry) {
             $sslExp = Carbon::parse($monitor->ssl_cert_expiry);
-            $lines[] = "• Masa Berlaku SSL: " . $sslExp->format('d M Y') . " (" . $sslExp->diffForHumans() . ")";
+            $lines[] = "• SSL Expired: " . $sslExp->format('d M Y') . " (" . $sslExp->diffForHumans() . ")";
         }
 
         $lines[] = "";
-        $lines[] = "<b>Statistik 24 Jam Terakhir</b>";
-        $lines[] = "• Uptime: <b>" . number_format($uptime24h, 2) . "%</b>";
+        $lines[] = "<b>Statistik 24 Jam</b>";
+        $statParts = ["Uptime <b>" . number_format($uptime24h, 2) . "%</b>"];
         if ($total24h > 0) {
-            $up24h = $total24h - $down24h;
-            $lines[] = "• Total Pengecekan: {$total24h} ({$up24h} OK, {$down24h} gagal)";
+            $statParts[] = ($total24h - $down24h) . "/{$total24h} cek OK";
         }
         if ($avgLatency !== null) {
-            $lines[] = "• Rata-rata Latency: " . round($avgLatency, 1) . " ms";
+            $statParts[] = "Avg Latency " . round($avgLatency, 1) . " ms";
         }
+        $lines[] = "• " . implode(' · ', $statParts);
 
-        $lastErr = $monitor->error_message ?? $monitor->last_error ?? $latestCheck?->error_message;
-        if ($lastErr) {
+        $lastErr = $this->cleanReason($monitor->error_message ?? $monitor->last_error ?? $latestCheck?->error_message, 220);
+        if ($lastErr !== '') {
             $lines[] = "";
-            $lines[] = "<b>Error Terakhir</b>";
-            $lines[] = "<pre>" . $this->e(Str::limit(trim($lastErr), 260)) . "</pre>";
+            $lines[] = "💬 <b>Error Terakhir:</b>";
+            $lines[] = "<code>" . $this->e($lastErr) . "</code>";
         }
 
         if ($recentIncidents->isNotEmpty()) {
             $lines[] = "";
             $lines[] = "<b>Riwayat Insiden Terbaru</b>";
             foreach ($recentIncidents as $inc) {
-                $incStart = Carbon::parse($inc->started_at)->format('d/m H:i');
-                $incDur = $this->formatDuration(($inc->ended_at ? Carbon::parse($inc->ended_at) : now())->diffInSeconds(Carbon::parse($inc->started_at)));
+                $incStart = Carbon::parse($inc->started_at);
+                $incEnd = $inc->ended_at ? Carbon::parse($inc->ended_at) : now();
+                $incDur = $this->formatDuration($this->diffSecondsAbs($incStart, $incEnd));
                 $incStatus = strtoupper((string) ($inc->status ?: 'open'));
-                $lines[] = "• <code>#{$inc->id}</code> [{$incStatus}] — {$incStart} ({$incDur})";
+                $lines[] = "• #{$inc->id} [{$incStatus}] — " . $incStart->format('d/m H:i') . " ({$incDur})";
             }
         }
 
         $keyboard = [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Refresh', 'callback_data' => "monitor:{$monitor->id}"],
-                    ['text' => 'Lihat Group', 'callback_data' => 'group:' . ($monitor->group_name ?: 'Uncategorized')],
+                    ['text' => '🔄 Refresh', 'callback_data' => "monitor:{$monitor->id}"],
+                    ['text' => '📁 Lihat Group', 'callback_data' => 'group:' . ($monitor->group_name ?: 'Uncategorized')],
                 ],
                 [
-                    ['text' => 'Incidents Open', 'callback_data' => 'incidents:open'],
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
+                    ['text' => '🚨 Insiden Open', 'callback_data' => 'incidents:open'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
                 ],
             ],
         ];
@@ -1114,24 +1106,21 @@ class TelegramWebhookController extends Controller
             $query->whereRaw('LOWER(name) LIKE LOWER(?)', ["%{$cleanKeyword}%"])
                   ->orWhereRaw('LOWER(target) LIKE LOWER(?)', ["%{$cleanKeyword}%"])
                   ->orWhereRaw('LOWER(group_name) LIKE LOWER(?)', ["%{$cleanKeyword}%"]);
-        })->limit(12)->get();
+        })->limit(10)->get();
 
         if ($monitors->isEmpty()) {
             $totalMonitors = Monitor::count();
             $lines = [
-                "Tidak ditemukan monitor untuk kata kunci: <code>" . $this->e($cleanKeyword) . "</code>",
-                "Total monitor tersedia: {$totalMonitors}",
-                "",
-                "Tips: coba kata kunci lebih singkat, atau gunakan <code>/monitors</code> / <code>/groups</code>.",
+                "🔎 Tidak ditemukan monitor untuk <code>" . $this->e($cleanKeyword) . "</code>.",
+                "Total monitor tersedia: {$totalMonitors}. Coba kata kunci lebih singkat atau gunakan <code>/groups</code>.",
             ];
             $this->sendMessage($chatId, implode("\n", $lines));
             return;
         }
 
         $lines = [
-            "<b>HASIL PENCARIAN: \"" . $this->e($cleanKeyword) . "\"</b>",
-            "<i>Ditemukan {$monitors->count()} monitor</i>",
-            "───────────────",
+            "🔎 <b>Hasil Pencarian: \"" . $this->e($cleanKeyword) . "\"</b> ({$monitors->count()} ditemukan)",
+            "",
         ];
 
         $buttons = [];
@@ -1143,19 +1132,18 @@ class TelegramWebhookController extends Controller
             $uptime = $this->calculateMonitorUptime($monitor);
 
             $lines[] = "<b>{$num}.</b> {$dot} <b>" . $this->e($monitor->name) . "</b> (" . strtoupper($status) . ")";
-            $lines[] = "   Group: {$group} | Uptime 24h: {$uptime}%";
-            $lines[] = "   Target: <code>" . $this->e(Str::limit((string) $monitor->target, 45)) . "</code>";
-            $lines[] = "";
+            $lines[] = "   📁 {$group} · Uptime 24h: {$uptime}%";
 
             if ($index < 6) {
                 $buttons[] = [
-                    'text' => Str::limit($monitor->name, 24),
+                    'text' => Str::limit($monitor->name, 22),
                     'callback_data' => "monitor:{$monitor->id}",
                 ];
             }
         }
 
-        $lines[] = "<i>Ketik</i> <code>/monitor nama_monitor</code> <i>atau pilih tombol di bawah untuk detail.</i>";
+        $lines[] = "";
+        $lines[] = "💡 Pilih tombol di bawah untuk lihat detail lengkap.";
 
         $keyboard = ['inline_keyboard' => []];
         for ($i = 0; $i < count($buttons); $i += 2) {
@@ -1172,13 +1160,11 @@ class TelegramWebhookController extends Controller
     private function subscribe(string $chatId): void
     {
         $lines = [
-            "<b>AKTIFKAN NOTIFIKASI TELEGRAM</b>",
-            "───────────────",
-            "1. Buka dashboard web Uptime Monitor.",
-            "2. Masuk ke menu <b>Notification Channels</b>.",
-            "3. Tambah atau edit channel Telegram.",
-            "4. Masukkan Chat ID berikut: <code>" . $this->e($chatId) . "</code>",
-            "5. Pastikan channel tersebut dipilih pada monitor yang ingin dipantau.",
+            "🔔 <b>Aktifkan Notifikasi Telegram</b>",
+            "1. Buka dashboard Uptime Monitor → menu <b>Notification Channels</b>.",
+            "2. Tambah atau edit channel Telegram.",
+            "3. Masukkan Chat ID: <code>" . $this->e($chatId) . "</code>",
+            "4. Pilih channel ini pada monitor yang ingin dipantau.",
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines));
@@ -1187,11 +1173,8 @@ class TelegramWebhookController extends Controller
     private function unsubscribe(string $chatId): void
     {
         $lines = [
-            "<b>NONAKTIFKAN NOTIFIKASI TELEGRAM</b>",
-            "───────────────",
-            "1. Buka dashboard web Uptime Monitor.",
-            "2. Masuk ke menu <b>Notification Channels</b>.",
-            "3. Nonaktifkan (disable) atau hapus channel dengan Chat ID: <code>" . $this->e($chatId) . "</code>",
+            "🔕 <b>Nonaktifkan Notifikasi Telegram</b>",
+            "Buka dashboard Uptime Monitor → menu <b>Notification Channels</b>, lalu nonaktifkan atau hapus channel dengan Chat ID <code>" . $this->e($chatId) . "</code>.",
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines));
@@ -1210,11 +1193,10 @@ class TelegramWebhookController extends Controller
         $openIncidents = Incident::where('resolved', false)->count();
 
         $lines = [
-            "<b>PONG — BOT AKTIF</b>",
-            "───────────────",
+            "🟢 <b>Pong — Bot Aktif</b>",
             "• Waktu Server: " . now()->format('d M Y, H:i:s') . " WIB",
-            "• Status Database: <b>" . $this->e($dbStatus) . "</b>",
-            "• Monitor Aktif: {$totalMonitors} | Insiden Aktif: {$openIncidents}",
+            "• Database: <b>" . $this->e($dbStatus) . "</b>",
+            "• Monitor Aktif: {$totalMonitors} · Insiden Aktif: {$openIncidents}",
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines));
@@ -1223,18 +1205,25 @@ class TelegramWebhookController extends Controller
     private function sendUnknownCommand(string $chatId): void
     {
         $lines = [
-            "Perintah tidak dikenali.",
-            "Ketik <code>/help</code> untuk melihat daftar perintah yang tersedia.",
+            "Perintah tidak dikenali. Ketik <code>/help</code> untuk melihat daftar perintah.",
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines), [
             'inline_keyboard' => [
                 [
-                    ['text' => 'Panduan (/help)', 'callback_data' => 'help'],
-                    ['text' => 'Status Sistem', 'callback_data' => 'status'],
+                    ['text' => '❓ Panduan', 'callback_data' => 'help'],
+                    ['text' => '📊 Status', 'callback_data' => 'status'],
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Always compute non-negative seconds difference regardless of Carbon 2/3 sign rules.
+     */
+    private function diffSecondsAbs(Carbon $from, Carbon $to): int
+    {
+        return (int) abs($from->diffInSeconds($to));
     }
 
     private function formatDuration(int $seconds): string
@@ -1246,15 +1235,40 @@ class TelegramWebhookController extends Controller
         $secs = $seconds % 60;
 
         if ($days > 0) {
-            return "{$days}h {$hours}j {$minutes}m";
+            return $hours > 0 ? "{$days} hari {$hours} jam" : "{$days} hari";
         }
         if ($hours > 0) {
-            return "{$hours}j {$minutes}m {$secs}d";
+            return $minutes > 0 ? "{$hours} jam {$minutes} mnt" : "{$hours} jam";
         }
         if ($minutes > 0) {
-            return "{$minutes}m {$secs}d";
+            return "{$minutes} mnt";
         }
-        return "{$secs}d";
+        return "{$secs} dtk";
+    }
+
+    /**
+     * Strip noisy HTML bodies, duplicate emoji prefixes, and redundant resolution suffixes.
+     */
+    private function cleanReason(?string $raw, int $maxLength = 120): string
+    {
+        if ($raw === null || trim($raw) === '') {
+            return '';
+        }
+
+        $text = trim($raw);
+        // Remove "| Resolved after X seconds" suffix because duration is shown separately
+        $text = preg_replace('/\s*\|\s*Resolved after \d+ seconds/i', '', $text);
+        // Summarize HTML responses like "HTTP request returned status code 468: <!DOCTYPE html>..."
+        if (preg_match('/^(.*?\bstatus code\s+\d{3}\b)[^<]*<(!DOCTYPE|html|head|body)/is', $text, $m)) {
+            $text = trim($m[1]) . ' (HTML error response)';
+        } else {
+            $text = strip_tags($text);
+        }
+        // Strip leading decorative emoji/symbols from legacy description strings
+        $text = preg_replace('/^[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\s:-]+/u', '', $text);
+        $text = preg_replace('/\s+/', ' ', trim($text));
+
+        return Str::limit($text, $maxLength);
     }
 
     private function e(?string $value): string

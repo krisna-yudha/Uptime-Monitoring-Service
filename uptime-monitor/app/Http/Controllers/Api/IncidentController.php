@@ -57,7 +57,7 @@ class IncidentController extends Controller
             $summaryRows = (clone $baseQuery)->get(['id', 'status', 'resolved', 'started_at', 'ended_at']);
             $resolvedDurations = $summaryRows
                 ->filter(fn ($row) => $row->ended_at && $row->started_at)
-                ->map(fn ($row) => $row->ended_at->diffInSeconds($row->started_at));
+                ->map(fn ($row) => (int) abs($row->started_at->diffInSeconds($row->ended_at)));
 
             $summary = [
                 'total' => $summaryRows->count(),
@@ -135,8 +135,8 @@ class IncidentController extends Controller
                 }
 
                 $durationSeconds = $incident->ended_at
-                    ? $incident->ended_at->diffInSeconds($incident->started_at)
-                    : now()->diffInSeconds($incident->started_at);
+                    ? (int) abs($incident->started_at->diffInSeconds($incident->ended_at))
+                    : (int) abs($incident->started_at->diffInSeconds(now()));
 
                 return [
                     'id' => $incident->id,
@@ -233,8 +233,8 @@ class IncidentController extends Controller
                 ->get(['id', 'monitor_id', 'started_at', 'ended_at', 'status', 'resolved', 'description', 'acknowledged_by'])
                 ->map(function ($rel) {
                     $dur = $rel->ended_at && $rel->started_at
-                        ? $rel->ended_at->diffInSeconds($rel->started_at)
-                        : ($rel->started_at ? now()->diffInSeconds($rel->started_at) : 0);
+                        ? (int) abs($rel->started_at->diffInSeconds($rel->ended_at))
+                        : ($rel->started_at ? (int) abs($rel->started_at->diffInSeconds(now())) : 0);
 
                     return [
                         'id' => $rel->id,
@@ -249,7 +249,7 @@ class IncidentController extends Controller
                 });
 
             $durationSeconds = $incident->started_at
-                ? ($incident->ended_at ?? now())->diffInSeconds($incident->started_at)
+                ? (int) abs($incident->started_at->diffInSeconds($incident->ended_at ?? now()))
                 : 0;
 
             $payload = array_merge($incident->toArray(), [

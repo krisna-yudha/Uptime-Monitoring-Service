@@ -269,7 +269,7 @@ class SendNotification implements ShouldQueue
             : ($this->monitor->last_error_at ? Carbon::parse($this->monitor->last_error_at) : now());
 
         $endedAt = $incident?->ended_at ? Carbon::parse($incident->ended_at) : now();
-        $durationSeconds = max(0, $endedAt->diffInSeconds($startedAt));
+        $durationSeconds = (int) abs($startedAt->diffInSeconds($endedAt));
 
         return [
             'latest_check' => $latestCheck,
@@ -787,21 +787,22 @@ class SendNotification implements ShouldQueue
 
     protected function formatDuration(int $seconds): string
     {
+        $seconds = max(0, $seconds);
         $days = intdiv($seconds, 86400);
         $hours = intdiv($seconds % 86400, 3600);
         $minutes = intdiv($seconds % 3600, 60);
         $secs = $seconds % 60;
 
         if ($days > 0) {
-            return "{$days}h {$hours}j {$minutes}m";
+            return $hours > 0 ? "{$days} hari {$hours} jam" : "{$days} hari";
         }
         if ($hours > 0) {
-            return "{$hours}j {$minutes}m {$secs}d";
+            return $minutes > 0 ? "{$hours} jam {$minutes} mnt" : "{$hours} jam";
         }
         if ($minutes > 0) {
-            return "{$minutes}m {$secs}d";
+            return "{$minutes} mnt {$secs} dtk";
         }
-        return "{$secs}d";
+        return "{$secs} dtk";
     }
 
     protected function describeHttpStatus(?int $status): string
