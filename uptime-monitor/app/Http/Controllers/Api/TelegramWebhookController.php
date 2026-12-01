@@ -82,7 +82,11 @@ class TelegramWebhookController extends Controller
                 $this->sendMonitorDetail($chatId, $param);
                 break;
             case 'groups':
-                $this->sendMonitorGroups($chatId);
+                $page = is_numeric($param) ? (int) $param : 0;
+                $this->sendMonitorGroups($chatId, $page);
+                break;
+            case 'groupm':
+                $this->sendGroupByMonitorId($chatId, $param);
                 break;
             case 'group':
                 $this->sendGroupMonitors($chatId, $param);
@@ -780,7 +784,7 @@ class TelegramWebhookController extends Controller
         return round(($uptimeSeconds / 86400) * 100, 2);
     }
 
-    private function sendMonitorGroups(string $chatId): void
+    private function sendMonitorGroups(string $chatId, int $page = 0): void
     {
         $monitors = Monitor::all();
 
@@ -790,16 +794,20 @@ class TelegramWebhookController extends Controller
         }
 
         $grouped = $monitors->groupBy(fn ($m) => $m->group_name ?: 'Uncategorized');
+        $totalGroups = $grouped->count();
+        $perPage = 10;
+        $totalPages = max(1, (int) ceil($totalGroups / $perPage));
+        $currentPage = max(0, min($page, $totalPages - 1));
+        $pageGroups = $grouped->slice($currentPage * $perPage, $perPage, true);
 
         $lines = [
-            "📁 <b>Daftar Group Monitor</b> ({$grouped->count()} group)",
+            "📁 <b>Daftar Group Monitor</b> ({$totalGroups} group)" . ($totalPages > 1 ? " · Hal. " . ($currentPage + 1) . "/{$totalPages}" : ""),
             "",
         ];
 
         $buttons = [];
-        $count = 0;
 
-        foreach ($grouped as $groupName => $groupMonitors) {
+        foreach ($pageGroups as $groupName => $groupMonitors) {
             $total = $groupMonitors->count();
             $up = $groupMonitors->where('last_status', 'up')->count();
             $down = $groupMonitors->where('last_status', 'down')->count();
@@ -808,13 +816,11 @@ class TelegramWebhookController extends Controller
 
             $lines[] = "{$dot} <b>" . $this->e((string) $groupName) . "</b> — {$up}/{$total} Up (" . number_format($healthPercent, 1) . "%)";
 
-            if ($count < 10) {
-                $buttons[] = [
-                    'text' => Str::limit((string) $groupName, 20) . " ({$up}/{$total})",
-                    'callback_data' => "group:{$groupName}",
-                ];
-                $count++;
-            }
+            $firstId = $groupMonitors->first()->id;
+            $buttons[] = [
+                'text' => Str::limit((string) $groupName, 20) . " ({$up}/{$total})",
+                'callback_data' => "groupm:{$firstId}",
+            ];
         }
 
         $lines[] = "";
@@ -828,15 +834,46 @@ class TelegramWebhookController extends Controller
             }
             $keyboard['inline_keyboard'][] = $row;
         }
+
+        if ($totalPages > 1) {
+            $nav = [];
+            if ($currentPage > 0) {
+                $nav[] = ['text' => '⬅️ Prev', 'callback_data' => 'groups:' . ($currentPage - 1)];
+            }
+            if ($currentPage < $totalPages - 1) {
+                $nav[] = ['text' => 'Next ➡️', 'callback_data' => 'groups:' . ($currentPage + 1)];
+            }
+            if (!empty($nav)) {
+                $keyboard['inline_keyboard'][] = $nav;
+            }
+        }
+
         $keyboard['inline_keyboard'][] = [
-            ['text' => '🔄 Refresh', 'callback_data' => 'groups'],
+            ['text' => '🔄 Refresh', 'callback_data' => 'groups:' . $currentPage],
             ['text' => '📊 Status', 'callback_data' => 'status'],
         ];
 
         $this->sendMessage($chatId, implode("\n", $lines), $keyboard);
     }
 
-    private function sendGroupMonitors(string $chatId, string $groupName): void
+    private function sendGroupByMonitorId(string $chatId, string $monitorId): void
+    {
+        if (!ctype_digit(trim($monitorId))) {
+            $this->sendMessage($chatId, "⚠️ Group tidak valid.");
+            return;
+        }
+
+        $monitor = Monitor::find((int) $monitorId, ['id', 'group_name']);
+        if (!$monitor) {
+            $this->sendMessage($chatId, "⚠️ Data monitor/group tidak ditemukan.");
+            return;
+        }
+
+        $groupName = $monitor->group_name ?: 'Uncategorized';
+        $this->sendGroupMonitors($chatId, $groupName, true);
+    }
+
+    private function sendGroupMonitors(string $chatId, string $groupName, bool $exact = false): void
     {
         $cleanName = trim(str_replace(['{', '}', '[', ']', '(', ')'], '', $groupName));
 
@@ -847,6 +884,8 @@ class TelegramWebhookController extends Controller
 
         if (strtolower($cleanName) === 'uncategorized') {
             $monitors = Monitor::whereNull('group_name')->orWhere('group_name', '')->get();
+        } elseif ($exact) {
+            $monitors = Monitor::where('group_name', $cleanName)->get();
         } else {
             $monitors = Monitor::whereRaw('LOWER(group_name) LIKE LOWER(?)', ["%{$cleanName}%"])->get();
         }
@@ -872,6 +911,7 @@ class TelegramWebhookController extends Controller
         }
 
         $actualGroup = $monitors->first()->group_name ?: 'Uncategorized';
+        $firstMonitorId = $monitors->first()->id;
         $up = $monitors->where('last_status', 'up')->count();
         $down = $monitors->where('last_status', 'down')->count();
         $total = $monitors->count();
@@ -883,20 +923,15 @@ class TelegramWebhookController extends Controller
             "",
         ];
 
-        $monitorIds = $monitors->pluck('id')->all();
-        $latestChecks = MonitorCheck::whereIn('monitor_id', $monitorIds)
-            ->orderBy('checked_at', 'desc')
-            ->get()
-            ->unique('monitor_id')
-            ->keyBy('monitor_id');
-
         $detailButtons = [];
 
         foreach ($monitors->take(12) as $idx => $monitor) {
             $status = $monitor->last_status ?? 'unknown';
             $dot = !$monitor->enabled ? '⏸' : ($status === 'up' ? '🟢' : ($status === 'down' ? '🔴' : '⚪'));
             $type = strtoupper((string) $monitor->type);
-            $check = $latestChecks->get($monitor->id);
+            $check = MonitorCheck::where('monitor_id', $monitor->id)
+                ->orderBy('checked_at', 'desc')
+                ->first(['latency_ms', 'http_status']);
             $uptime = $this->calculateMonitorUptime($monitor);
 
             $latencyStr = $check?->latency_ms !== null ? "{$check->latency_ms} ms" : '-';
@@ -941,7 +976,7 @@ class TelegramWebhookController extends Controller
             $keyboardRows[] = $row;
         }
         $keyboardRows[] = [
-            ['text' => '🔄 Refresh', 'callback_data' => "group:{$actualGroup}"],
+            ['text' => '🔄 Refresh', 'callback_data' => "groupm:{$firstMonitorId}"],
             ['text' => '📁 Semua Group', 'callback_data' => 'groups'],
         ];
         $keyboardRows[] = [
@@ -998,12 +1033,13 @@ class TelegramWebhookController extends Controller
             ->first(['status', 'latency_ms', 'http_status', 'error_message', 'checked_at']);
 
         $since24h = now()->subDay();
-        $checks24h = MonitorCheck::where('monitor_id', $monitor->id)
+        $stats24h = MonitorCheck::where('monitor_id', $monitor->id)
             ->where('checked_at', '>=', $since24h)
-            ->get(['status', 'latency_ms']);
-        $total24h = $checks24h->count();
-        $down24h = $checks24h->where('status', 'down')->count();
-        $avgLatency = $checks24h->pluck('latency_ms')->filter(fn ($v) => $v !== null)->avg();
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'down' THEN 1 ELSE 0 END) as down_count, AVG(latency_ms) as avg_latency")
+            ->first();
+        $total24h = (int) ($stats24h->total ?? 0);
+        $down24h = (int) ($stats24h->down_count ?? 0);
+        $avgLatency = $stats24h->avg_latency !== null ? (float) $stats24h->avg_latency : null;
         $uptime24h = $this->calculateMonitorUptime($monitor);
 
         $recentIncidents = Incident::where('monitor_id', $monitor->id)
@@ -1081,7 +1117,7 @@ class TelegramWebhookController extends Controller
             'inline_keyboard' => [
                 [
                     ['text' => '🔄 Refresh', 'callback_data' => "monitor:{$monitor->id}"],
-                    ['text' => '📁 Lihat Group', 'callback_data' => 'group:' . ($monitor->group_name ?: 'Uncategorized')],
+                    ['text' => '📁 Lihat Group', 'callback_data' => "groupm:{$monitor->id}"],
                 ],
                 [
                     ['text' => '🚨 Insiden Open', 'callback_data' => 'incidents:open'],

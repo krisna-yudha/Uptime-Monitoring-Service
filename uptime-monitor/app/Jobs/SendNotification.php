@@ -264,22 +264,31 @@ class SendNotification implements ShouldQueue
         $latencyMs = $latestCheck?->latency_ms;
         $consecutiveFailures = (int) ($this->monitor->consecutive_failures ?? 0);
 
-        $startedAt = $incident?->started_at
-            ? Carbon::parse($incident->started_at)
-            : ($this->monitor->last_error_at ? Carbon::parse($this->monitor->last_error_at) : now());
+        $tz = config('app.timezone', 'Asia/Jakarta');
 
-        $endedAt = $incident?->ended_at ? Carbon::parse($incident->ended_at) : now();
+        $startedAt = $incident?->started_at
+            ? Carbon::parse($incident->started_at)->timezone($tz)
+            : ($this->monitor->last_error_at ? Carbon::parse($this->monitor->last_error_at)->timezone($tz) : now($tz));
+
+        $endedAt = $incident?->ended_at
+            ? Carbon::parse($incident->ended_at)->timezone($tz)
+            : now($tz);
+
+        $checkedAt = $latestCheck?->checked_at
+            ? Carbon::parse($latestCheck->checked_at)->timezone($tz)
+            : now($tz);
+
         $durationSeconds = (int) abs($startedAt->diffInSeconds($endedAt));
 
         return [
             'latest_check' => $latestCheck,
             'incident' => $incident,
-            'error_message' => $errorMessage,
+            'error_message' => $this->cleanErrorText($errorMessage),
             'http_status' => $httpStatus,
             'http_status_text' => $this->describeHttpStatus($httpStatus),
             'latency_ms' => $latencyMs,
             'response_size' => $latestCheck?->response_size,
-            'checked_at' => $latestCheck?->checked_at ? Carbon::parse($latestCheck->checked_at) : now(),
+            'checked_at' => $checkedAt,
             'consecutive_failures' => $consecutiveFailures,
             'started_at' => $startedAt,
             'ended_at' => $endedAt,
@@ -429,14 +438,17 @@ class SendNotification implements ShouldQueue
         $lines = [];
 
         if ($this->type === 'down') {
-            $lines[] = "🔴 <b>MONITOR DOWN ALERT</b>";
-            $lines[] = "───────────────";
-            $lines[] = "<b>Service:</b> {$monitorName}";
-            if ($group) {
-                $lines[] = "<b>Group:</b> {$group}";
+            $lines[] = "🔴 <b>MONITOR DOWN</b>";
+            $lines[] = "<b>{$monitorName}</b>" . ($group ? " ({$group})" : "");
+            $lines[] = "<code>{$targetDisplay}</code> · {$type}" . ($priority ? " · {$priority}" : "");
+            $lines[] = "";
+            $lines[] = "<b>Waktu Kejadian</b>";
+            $lines[] = "• Tanggal Down: <b>" . $ctx['started_at']->format('d M Y') . "</b>";
+            $lines[] = "• Jam Down: <b>" . $ctx['started_at']->format('H:i:s') . " WIB</b>";
+            $lines[] = "• Cek Terakhir: " . $ctx['checked_at']->format('d M Y, H:i:s') . " WIB";
+            if ($ctx['duration_seconds'] > 0) {
+                $lines[] = "• Berlangsung: <b>{$ctx['duration_human']}</b>";
             }
-            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "<b>Tipe:</b> {$type}" . ($priority ? " | <b>Prioritas:</b> {$priority}" : "");
             $lines[] = "";
             $lines[] = "<b>Detail Gangguan</b>";
             $lines[] = "• Status: <b>DOWN</b> ({$ctx['consecutive_failures']}x gagal beruntun)";
@@ -444,10 +456,8 @@ class SendNotification implements ShouldQueue
                 $lines[] = "• HTTP Status: <code>{$e($ctx['http_status_text'])}</code>";
             }
             if ($ctx['latency_ms'] !== null) {
-                $lines[] = "• Response Time: {$ctx['latency_ms']} ms";
+                $lines[] = "• Latency: {$ctx['latency_ms']} ms";
             }
-            $lines[] = "• Mulai Gangguan: " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• Waktu Cek: " . $ctx['checked_at']->format('d M Y, H:i:s') . " WIB";
             if ($incidentId) {
                 $incStatus = strtoupper((string) ($incident->status ?? 'open'));
                 $lines[] = "• Incident: <code>#{$incidentId}</code> ({$e($incStatus)})";
@@ -456,40 +466,33 @@ class SendNotification implements ShouldQueue
                 $upChecks = $ctx['checks_24h_total'] - $ctx['checks_24h_down'];
                 $lines[] = "• Uptime 24 Jam: {$ctx['uptime_24h']}% ({$upChecks}/{$ctx['checks_24h_total']} cek OK)";
             }
-            $lines[] = "• Konfigurasi Cek: Interval {$interval} | Timeout {$timeout}";
+            $lines[] = "• Konfigurasi: Cek tiap {$interval} · Timeout {$timeout}";
 
             if (!empty($ctx['error_message'])) {
-                $err = $e(Str::limit(trim($ctx['error_message']), 380));
+                $err = $e(Str::limit(trim($ctx['error_message']), 360));
                 $lines[] = "";
-                $lines[] = "<b>Penyebab / Pesan Error</b>";
+                $lines[] = "💬 <b>Penyebab Error</b>";
                 $lines[] = "<pre>{$err}</pre>";
             }
-
-            $lines[] = "";
-            $lines[] = "<i>Gunakan</i> <code>/incidents open</code> <i>atau tombol di bawah untuk cek detail.</i>";
         } elseif ($this->type === 'critical_down') {
-            $estMinutes = $this->calculateDowntimeDuration();
             $lines[] = "🔴 <b>CRITICAL SERVICE OUTAGE</b>";
-            $lines[] = "<i>Membutuhkan penanganan segera</i>";
-            $lines[] = "───────────────";
-            $lines[] = "<b>Service:</b> {$monitorName}";
-            if ($group) {
-                $lines[] = "<b>Group:</b> {$group}";
-            }
-            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "<b>Tipe:</b> {$type}" . ($priority ? " | <b>Prioritas:</b> {$priority}" : "");
+            $lines[] = "<b>{$monitorName}</b>" . ($group ? " ({$group})" : "");
+            $lines[] = "<code>{$targetDisplay}</code> · {$type}" . ($priority ? " · {$priority}" : "");
+            $lines[] = "";
+            $lines[] = "<b>Waktu &amp; Durasi</b>";
+            $lines[] = "• Tanggal Down: <b>" . $ctx['started_at']->format('d M Y') . "</b>";
+            $lines[] = "• Jam Down: <b>" . $ctx['started_at']->format('H:i:s') . " WIB</b>";
+            $lines[] = "• Waktu Alert: " . now(config('app.timezone', 'Asia/Jakarta'))->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Lama Down: <b>{$ctx['duration_human']}</b>";
             $lines[] = "";
             $lines[] = "<b>Ringkasan Eskalasi</b>";
             $lines[] = "• Status: <b>DOWN {$ctx['consecutive_failures']}x berturut-turut</b>";
-            $lines[] = "• Durasi Berjalan: {$ctx['duration_human']} (estimasi ~{$estMinutes} menit)";
             if ($ctx['http_status']) {
                 $lines[] = "• HTTP Status: <code>{$e($ctx['http_status_text'])}</code>";
             }
             if ($ctx['latency_ms'] !== null) {
-                $lines[] = "• Response Time: {$ctx['latency_ms']} ms";
+                $lines[] = "• Latency: {$ctx['latency_ms']} ms";
             }
-            $lines[] = "• Mulai Gangguan: " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• Alert Dibuat: " . now()->format('d M Y, H:i:s') . " WIB";
             if ($incidentId) {
                 $incStatus = strtoupper((string) ($incident->status ?? 'pending'));
                 $lines[] = "• Incident: <code>#{$incidentId}</code> ({$e($incStatus)})";
@@ -499,50 +502,44 @@ class SendNotification implements ShouldQueue
             }
 
             if (!empty($ctx['error_message'])) {
-                $err = $e(Str::limit(trim($ctx['error_message']), 380));
+                $err = $e(Str::limit(trim($ctx['error_message']), 360));
                 $lines[] = "";
-                $lines[] = "<b>Error Terakhir</b>";
+                $lines[] = "💬 <b>Error Terakhir</b>";
                 $lines[] = "<pre>{$err}</pre>";
             }
-
-            $lines[] = "";
-            $lines[] = "<b>Tindakan:</b> Segera periksa server, log aplikasi, atau koneksi jaringan target.";
         } elseif ($this->type === 'up') {
             $lines[] = "🟢 <b>MONITOR RECOVERED (UP)</b>";
-            $lines[] = "───────────────";
-            $lines[] = "<b>Service:</b> {$monitorName}";
-            if ($group) {
-                $lines[] = "<b>Group:</b> {$group}";
-            }
-            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "<b>Tipe:</b> {$type}" . ($priority ? " | <b>Prioritas:</b> {$priority}" : "");
+            $lines[] = "<b>{$monitorName}</b>" . ($group ? " ({$group})" : "");
+            $lines[] = "<code>{$targetDisplay}</code> · {$type}" . ($priority ? " · {$priority}" : "");
             $lines[] = "";
-            $lines[] = "<b>Ringkasan Pemulihan</b>";
-            $lines[] = "• Status Saat Ini: <b>UP</b>";
+            $lines[] = "<b>Waktu Down &amp; Pemulihan</b>";
+            $lines[] = "• Mulai Down: <b>" . $ctx['started_at']->format('d M Y, H:i:s') . " WIB</b>";
+            $lines[] = "• Kembali Up: <b>" . $ctx['ended_at']->format('d M Y, H:i:s') . " WIB</b>";
+            $lines[] = "• Lama Down: <b>{$ctx['duration_human']}</b> ({$ctx['duration_seconds']} detik)";
+            $lines[] = "";
+            $lines[] = "<b>Status Saat Ini</b>";
+            $lines[] = "• Status: <b>UP</b>";
             if ($ctx['http_status']) {
                 $lines[] = "• HTTP Status: <code>{$e($ctx['http_status_text'])}</code>";
             }
             if ($ctx['latency_ms'] !== null) {
-                $lines[] = "• Response Time: {$ctx['latency_ms']} ms";
+                $lines[] = "• Latency: {$ctx['latency_ms']} ms";
             }
-            $lines[] = "• Mulai Gangguan: " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• Pulih Pada: " . $ctx['ended_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• Total Downtime: <b>{$ctx['duration_human']}</b>";
             if ($incidentId) {
                 $lines[] = "• Incident: <code>#{$incidentId}</code> (SELESAI)";
             }
             if ($incident && $incident->acknowledged_by) {
-                $lines[] = "• Ditangani Oleh: {$e($incident->acknowledged_by)}";
+                $lines[] = "• PIC: {$e($incident->acknowledged_by)}";
             }
             if ($ctx['uptime_24h'] !== null) {
                 $lines[] = "• Uptime 24 Jam: {$ctx['uptime_24h']}%";
             }
 
-            if ($incident && !empty($incident->description)) {
-                $desc = $e(Str::limit(trim($incident->description), 260));
+            $prevDesc = $this->cleanErrorText($incident?->description);
+            if (!empty($prevDesc)) {
+                $desc = $e(Str::limit($prevDesc, 220));
                 $lines[] = "";
-                $lines[] = "<b>Ringkasan Insiden Sebelumnya</b>";
-                $lines[] = "<i>{$desc}</i>";
+                $lines[] = "💬 <b>Penyebab Sebelumnya:</b> <i>{$desc}</i>";
             }
         } elseif ($this->type === 'validation_failed') {
             $reason = $e(Str::limit($this->customMessage ?: ($ctx['error_message'] ?: 'Validasi layanan gagal'), 400));
@@ -793,16 +790,36 @@ class SendNotification implements ShouldQueue
         $minutes = intdiv($seconds % 3600, 60);
         $secs = $seconds % 60;
 
+        $parts = [];
         if ($days > 0) {
-            return $hours > 0 ? "{$days} hari {$hours} jam" : "{$days} hari";
+            $parts[] = "{$days} hari";
         }
-        if ($hours > 0) {
-            return $minutes > 0 ? "{$hours} jam {$minutes} mnt" : "{$hours} jam";
+        if ($hours > 0 || $days > 0) {
+            $parts[] = "{$hours} jam";
         }
-        if ($minutes > 0) {
-            return "{$minutes} mnt {$secs} dtk";
+        if ($minutes > 0 || $hours > 0 || $days > 0) {
+            $parts[] = "{$minutes} menit";
         }
-        return "{$secs} dtk";
+        $parts[] = "{$secs} detik";
+
+        return implode(' ', $parts);
+    }
+
+    protected function cleanErrorText(?string $raw): string
+    {
+        if ($raw === null || trim($raw) === '') {
+            return '';
+        }
+
+        $text = trim($raw);
+        $text = preg_replace('/\s*\|\s*Resolved after -?\d+ seconds/i', '', $text);
+        if (preg_match('/^(.*?\bstatus code\s+\d{3}\b)[^<]*<(!DOCTYPE|html|head|body)/is', $text, $m)) {
+            $text = trim($m[1]) . ' (HTML error response)';
+        } else {
+            $text = strip_tags($text);
+        }
+        $text = preg_replace('/^[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\s:-]+/u', '', $text);
+        return preg_replace('/\s+/', ' ', trim($text));
     }
 
     protected function describeHttpStatus(?int $status): string

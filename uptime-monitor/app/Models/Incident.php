@@ -51,11 +51,11 @@ class Incident extends Model
     // Helper methods
     public function getDurationAttribute(): ?int
     {
-        if (!$this->ended_at) {
+        if (!$this->ended_at || !$this->started_at) {
             return null;
         }
         
-        return $this->ended_at->diffInSeconds($this->started_at);
+        return (int) abs($this->started_at->diffInSeconds($this->ended_at));
     }
 
     public function isOngoing(): bool

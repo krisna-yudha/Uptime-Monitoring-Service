@@ -670,7 +670,7 @@ class ProcessMonitorCheck implements ShouldQueue
         
         if ($currentStatus === 'up' && $previousStatus === 'down' && $lastIncident) {
             // Resolve existing incident when going from DOWN to UP (FR-13)
-            $duration = now()->diffInSeconds($lastIncident->started_at);
+            $duration = (int) abs($lastIncident->started_at->diffInSeconds(now()));
             
             // Auto-resolve incident when service comes back up
             $lastIncident->update([
