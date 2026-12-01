@@ -1,285 +1,512 @@
 <template>
   <div class="incidents">
+    <!-- Page Header -->
     <div class="page-header">
-      <h1>Incidents</h1>
-      
-      <div class="header-actions">
-        <div class="action-buttons">
-          <div class="dropdown" :class="{ 'is-active': showFilters }" @click.stop>
-            <button class="action-btn" @click="toggleFilters">
-              <span class="icon">⚙</span>
-              <span>Filters</span>
-            </button>
-            <div v-if="showFilters" class="dropdown-menu" @click.stop>
-              <div class="dropdown-content">
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': statusFilter === '' }"
-                  @click="statusFilter = ''; showFilters = false"
-                >
-                  All Statuses (Open, Pending, Resolved)
-                </button>
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': statusFilter === 'open' }"
-                  @click="statusFilter = 'open'; showFilters = false"
-                >
-                  Open (Down)
-                </button>
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': statusFilter === 'pending' }"
-                  @click="statusFilter = 'pending'; showFilters = false"
-                >
-                  Pending (Ditangani)
-                </button>
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': statusFilter === 'resolved' }"
-                  @click="statusFilter = 'resolved'; showFilters = false"
-                >
-                  Resolved (Selesai)
-                </button>
-              </div>
-            </div>
-          </div>
-          
-          <div class="dropdown" :class="{ 'is-active': showSort }" @click.stop>
-            <button class="action-btn" @click="toggleSort">
-              <span class="icon">↕</span>
-              <span>Sort</span>
-            </button>
-            <div v-if="showSort" class="dropdown-menu" @click.stop>
-              <div class="dropdown-content">
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': sortBy === 'date-desc' }"
-                  @click="sortBy = 'date-desc'; showSort = false"
-                >
-                  Newest First
-                </button>
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': sortBy === 'date-asc' }"
-                  @click="sortBy = 'date-asc'; showSort = false"
-                >
-                  Oldest First
-                </button>
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': sortBy === 'status' }"
-                  @click="sortBy = 'status'; showSort = false"
-                >
-                  Sort by Status
-                </button>
-                <button 
-                  class="dropdown-item" 
-                  :class="{ 'is-active': sortBy === 'name' }"
-                  @click="sortBy = 'name'; showSort = false"
-                >
-                  Sort by Name
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        <!-- <div class="filter-group">
-          <select v-model="monitorFilter" class="form-control">
-            <option value="">All Monitors</option>
-            <option 
-              v-for="monitor in availableMonitors" 
-              :key="monitor.id" 
-              :value="monitor.id"
-            >
-              {{ monitor.name }}
-            </option>
-          </select>
-        </div> -->
+      <div class="header-title-group">
+        <h1>Incidents</h1>
+        <p class="header-subtitle">
+          Pantau riwayat gangguan layanan, status eskalasi alert, durasi downtime, dan tindak lanjut penanganan.
+        </p>
+      </div>
 
-        <!-- <div class="filter-group view-toggle">
+      <div class="header-actions">
+        <div class="view-toggle" role="group" aria-label="Tampilan">
           <button
-            :class="['btn', viewMode === 'card' ? 'btn-secondary' : 'btn-primary']"
+            class="toggle-btn"
+            :class="{ active: viewMode === 'list' }"
             @click="viewMode = 'list'"
-            title="Tampilan daftar"
+            title="Tampilan Tabel/Daftar"
           >
-            List
+            ☰ List
           </button>
           <button
-            :class="['btn', viewMode === 'card' ? 'btn-primary' : 'btn-secondary']"
+            class="toggle-btn"
+            :class="{ active: viewMode === 'card' }"
             @click="viewMode = 'card'"
-            title="Tampilan kartu"
+            title="Tampilan Kartu Detail"
           >
-            Card
+            ▦ Card
           </button>
-        </div> -->
+        </div>
+
+        <button class="action-btn refresh-btn" @click="fetchIncidents" :disabled="loading" title="Muat ulang data">
+          <span class="icon">↻</span>
+          <span>{{ loading ? 'Memuat...' : 'Refresh' }}</span>
+        </button>
       </div>
     </div>
 
-    <div v-if="loading" class="loading">Loading incidents...</div>
-    
+    <!-- Summary KPI Cards -->
+    <div class="summary-grid">
+      <button
+        class="summary-card summary-total"
+        :class="{ active: statusFilter === '' }"
+        @click="statusFilter = ''"
+      >
+        <div class="summary-label">Total Insiden</div>
+        <div class="summary-value">{{ computedSummary.total }}</div>
+        <div class="summary-sub">{{ computedSummary.ongoing }} masih berlangsung</div>
+      </button>
+
+      <button
+        class="summary-card summary-open"
+        :class="{ active: statusFilter === 'open' }"
+        @click="statusFilter = statusFilter === 'open' ? '' : 'open'"
+      >
+        <div class="summary-label">Down / Open</div>
+        <div class="summary-value">{{ computedSummary.open }}</div>
+        <div class="summary-sub">Butuh penanganan segera</div>
+      </button>
+
+      <button
+        class="summary-card summary-pending"
+        :class="{ active: statusFilter === 'pending' }"
+        @click="statusFilter = statusFilter === 'pending' ? '' : 'pending'"
+      >
+        <div class="summary-label">Ditangani</div>
+        <div class="summary-value">{{ computedSummary.pending }}</div>
+        <div class="summary-sub">Sedang diinvestigasi</div>
+      </button>
+
+      <button
+        class="summary-card summary-resolved"
+        :class="{ active: statusFilter === 'resolved' }"
+        @click="statusFilter = statusFilter === 'resolved' ? '' : 'resolved'"
+      >
+        <div class="summary-label">Selesai</div>
+        <div class="summary-value">{{ computedSummary.resolved }}</div>
+        <div class="summary-sub">Layanan kembali normal</div>
+      </button>
+
+      <div class="summary-card summary-mttr">
+        <div class="summary-label">Rata-rata Pemulihan</div>
+        <div class="summary-value">{{ formatDurationSeconds(computedSummary.avg_duration_seconds) }}</div>
+        <div class="summary-sub">MTTR insiden selesai</div>
+      </div>
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="toolbar-card">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="search-input"
+          placeholder="Cari nama monitor, URL/target, grup, PIC, atau pesan error..."
+        />
+        <button v-if="searchQuery" class="clear-search-btn" @click="searchQuery = ''" title="Hapus pencarian">✕</button>
+      </div>
+
+      <div class="filter-controls">
+        <select v-model="statusFilter" class="filter-select" aria-label="Filter Status">
+          <option value="">Semua Status</option>
+          <option value="open">Down / Open</option>
+          <option value="pending">Ditangani (Pending)</option>
+          <option value="resolved">Selesai (Resolved)</option>
+        </select>
+
+        <select v-model="monitorFilter" class="filter-select" aria-label="Filter Monitor">
+          <option value="">Semua Monitor</option>
+          <option v-for="monitor in availableMonitors" :key="monitor.id" :value="monitor.id">
+            {{ monitor.name }}
+          </option>
+        </select>
+
+        <select v-model="typeFilter" class="filter-select" aria-label="Filter Tipe Monitor">
+          <option value="">Semua Tipe</option>
+          <option value="http">HTTP</option>
+          <option value="https">HTTPS</option>
+          <option value="tcp">TCP</option>
+          <option value="ping">PING</option>
+          <option value="dns">DNS</option>
+          <option value="ssl">SSL</option>
+        </select>
+
+        <select v-model="sortBy" class="filter-select" aria-label="Urutkan">
+          <option value="date-desc">Terbaru</option>
+          <option value="date-asc">Terlama</option>
+          <option value="status">Prioritas Status</option>
+          <option value="duration">Durasi Terlama</option>
+          <option value="name">Nama Monitor (A-Z)</option>
+        </select>
+
+        <button v-if="hasActiveFilters" class="reset-filter-btn" @click="resetFilters">
+          Reset Filter
+        </button>
+      </div>
+    </div>
+
+    <!-- Loading / Error / Empty States -->
+    <div v-if="loading" class="loading-box">
+      <div class="spinner"></div>
+      <span>Memuat daftar insiden...</span>
+    </div>
+
     <div v-else-if="serverError" class="server-error">
       <h2>Server Error</h2>
-      <p>Tidak dapat terhubung ke Laravel server. Pastikan server berjalan di <code>http://localhost:8000</code></p>
+      <p>Tidak dapat terhubung ke server API. Pastikan backend berjalan dengan baik.</p>
       <button @click="retryConnection" class="btn btn-primary">Coba Lagi</button>
     </div>
-    
-    <div v-else-if="filteredIncidents.length === 0" class="no-incidents">
-      <h2>No incidents found</h2>
-      <p>{{ statusFilter ? 'No incidents match your current filters.' : 'Great! No incidents have been recorded yet.' }}</p>
-    </div>
-    
-    <div v-else>
-      <div class="list-wrapper">
-        <div class="list-header">
-          <div class="col name">Name</div>
-          <div class="col status">Status</div>
-          <div class="col datetime">Date Time</div>
-          <div class="col message">Message</div>
-          <div class="col actions">Actions</div>
-        </div>
-        
-          <!-- Action Modal: input message before acknowledging/resolving -->
-          <div v-if="showActionModal" class="modal-overlay" @click.self="showActionModal = false">
-            <div class="modal">
-              <div class="modal-header">
-                <h3>{{ actionType === 'pending' ? 'Tandai: Ditangani' : 'Tandai: Selesai' }}</h3>
-                <button class="btn btn-secondary" @click="showActionModal = false">✖</button>
-              </div>
-              <div class="modal-body">
-                <label class="form-label">Pesan (opsional)</label>
-                <textarea v-model="actionMessage" rows="4" class="form-control" placeholder="Tambahkan pesan atau catatan..."></textarea>
-              </div>
-              <div class="modal-footer">
-                <button class="btn btn-secondary" @click="showActionModal = false">Batal</button>
-                <button class="btn btn-primary" :disabled="actionLoading" @click="confirmAction">
-                  {{ actionLoading ? 'Mengirim...' : (actionType === 'pending' ? 'Tandai Ditangani' : 'Tandai Selesai') }}
-                </button>
-              </div>
-            </div>
-          </div>
 
-          <!-- Clear Data Modal: confirmation before deleting -->
-          <div v-if="showClearModal" class="modal-overlay" @click.self="showClearModal = false">
-            <div class="modal">
-              <div class="modal-header">
-                <h3>⚠ Konfirmasi Clear Data</h3>
-                <button class="btn btn-secondary" @click="showClearModal = false">✖</button>
-              </div>
-              <div class="modal-body">
-                <p class="warning-text">Apakah Anda yakin ingin menghapus incident ini?</p>
-                <p class="warning-subtext">Tindakan ini tidak dapat dibatalkan.</p>
-              </div>
-              <div class="modal-footer">
-                <button class="btn btn-secondary" @click="showClearModal = false">Batal</button>
-                <button class="btn btn-danger" :disabled="clearLoading" @click="confirmClearData">
-                  {{ clearLoading ? 'Menghapus...' : 'Ya, Hapus Data' }}
-                </button>
-              </div>
-            </div>
-          </div>
+    <div v-else-if="displayedIncidents.length === 0" class="no-incidents">
+      <h2>Tidak ada insiden ditemukan</h2>
+      <p>
+        {{ hasActiveFilters ? 'Tidak ada insiden yang cocok dengan filter pencarian Anda.' : 'Semua monitor berjalan normal tanpa insiden tercatat.' }}
+      </p>
+      <button v-if="hasActiveFilters" @click="resetFilters" class="btn btn-secondary mt-btn">
+        Tampilkan Semua Insiden
+      </button>
+    </div>
+
+    <!-- Incidents Content -->
+    <div v-else>
+      <!-- List View -->
+      <div v-if="viewMode === 'list'" class="list-wrapper">
+        <div class="list-header">
+          <div class="col col-monitor">Monitor &amp; Target</div>
+          <div class="col col-status">Status &amp; Alert</div>
+          <div class="col col-timing">Waktu &amp; Durasi</div>
+          <div class="col col-message">Penyebab &amp; Catatan</div>
+          <div class="col col-actions">Aksi</div>
+        </div>
 
         <ul class="incidents-list view-list">
           <li
-            v-for="incident in filteredIncidents"
+            v-for="incident in displayedIncidents"
             :key="incident.id"
             class="incident-card"
             :class="`incident-${incident.status || 'open'}`"
           >
             <div class="list-row">
-              <div class="col name">
-                <router-link :to="`/monitors/${incident.monitor_id}`">{{ incident.monitor_name }}</router-link>
+              <!-- Monitor & Target -->
+              <div class="col col-monitor">
+                <div class="monitor-title-line">
+                  <span
+                    class="live-dot"
+                    :class="incident.monitor?.last_status === 'up' ? 'dot-up' : 'dot-down'"
+                    :title="`Status monitor saat ini: ${(incident.monitor?.last_status || 'unknown').toUpperCase()}`"
+                  ></span>
+                  <span class="incident-id-pill">#{{ incident.id }}</span>
+                  <router-link :to="`/incidents/${incident.id}`" class="monitor-title-link">
+                    {{ incident.monitor_name || `Monitor #${incident.monitor_id}` }}
+                  </router-link>
+                </div>
+
+                <div class="monitor-meta-line">
+                  <span v-if="incident.monitor?.type" class="meta-chip chip-type">
+                    {{ incident.monitor.type.toUpperCase() }}
+                  </span>
+                  <span v-if="incident.monitor?.group_name" class="meta-chip chip-group">
+                    {{ incident.monitor.group_name }}
+                  </span>
+                  <span v-if="incident.monitor?.priority" class="meta-chip chip-priority">
+                    P{{ incident.monitor.priority }}
+                  </span>
+                  <span v-if="incident.monitor?.target" class="target-text" :title="incident.monitor.target">
+                    {{ incident.monitor.target }}
+                  </span>
+                </div>
               </div>
-              <div class="col status">
-                <span class="status-badge" :class="`status-${incident.status || 'open'}`">{{ getStatusLabel(incident.status || 'open') }}</span>
+
+              <!-- Status & Alert -->
+              <div class="col col-status">
+                <div class="status-stack">
+                  <span class="status-badge" :class="`status-${incident.status || 'open'}`">
+                    {{ getStatusLabel(incident.status || 'open') }}
+                  </span>
+                  <span class="alert-pill" :class="`alert-${incident.alert_status || 'none'}`">
+                    {{ getAlertStatusLabel(incident.alert_status) }}
+                  </span>
+                  <span v-if="incident.acknowledged_by" class="pic-label">
+                    PIC: <strong>{{ incident.acknowledged_by }}</strong>
+                  </span>
+                </div>
               </div>
-              <div class="col datetime">{{ formatDate(incident.started_at || incident.last_check_at || new Date()) }}</div>
-              <div class="col message" :title="getIncidentMessage(incident)">{{ getIncidentMessage(incident) }}</div>
-              <div class="col actions">
-                <!-- <a 
-                  v-if="incident.monitor?.target" 
-                  :href="incident.monitor.target" 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  class="btn btn-secondary btn-sm btn-view-link"
-                  title="Visit Website"
+
+              <!-- Timing & Duration -->
+              <div class="col col-timing">
+                <div class="timing-row">
+                  <span class="timing-label">Mulai:</span>
+                  <span class="timing-val">{{ formatDateTime(incident.started_at || incident.last_check_at) }}</span>
+                </div>
+                <div class="timing-row">
+                  <span class="timing-label">Selesai:</span>
+                  <span v-if="incident.resolved_at || incident.ended_at" class="timing-val">
+                    {{ formatDateTime(incident.resolved_at || incident.ended_at) }}
+                  </span>
+                  <span v-else class="ongoing-pill">● Berlangsung</span>
+                </div>
+                <div class="timing-footer">
+                  <span class="duration-chip" :class="{ ongoing: !(incident.resolved_at || incident.ended_at) }">
+                    ⏱ {{ getIncidentDuration(incident, nowMs) }}
+                  </span>
+                  <span class="relative-time">{{ formatRelativeTime(incident.started_at, nowMs) }}</span>
+                </div>
+              </div>
+
+              <!-- Error Message & Notes -->
+              <div class="col col-message">
+                <div class="message-primary" :title="getIncidentSummaryMessage(incident)">
+                  {{ getIncidentSummaryMessage(incident) }}
+                </div>
+                <div
+                  v-if="getIncidentLatestNote(incident) && getIncidentLatestNote(incident) !== getIncidentSummaryMessage(incident)"
+                  class="message-note"
+                  :title="getIncidentLatestNote(incident)"
                 >
-                  <img src="https://img.icons8.com/?size=100&id=132&format=png&color=000000" alt="link" class="icon-link" />
-                </a> -->
-                
+                  📝 {{ getIncidentLatestNote(incident) }}
+                </div>
+                <div class="message-meta-chips">
+                  <span class="mini-info" v-if="incident.alert_log?.length">
+                    📋 {{ incident.alert_log.length }} log aktivitas
+                  </span>
+                  <span
+                    class="mini-info mini-warn"
+                    v-if="!incident.resolved && (incident.failure_count || incident.monitor?.consecutive_failures)"
+                  >
+                    ⚠ {{ incident.failure_count || incident.monitor?.consecutive_failures }}x gagal beruntun
+                  </span>
+                  <router-link :to="`/monitors/${incident.monitor_id}`" class="mini-link">
+                    Lihat Monitor ↗
+                  </router-link>
+                </div>
+              </div>
+
+              <!-- Actions -->
+              <div class="col col-actions">
                 <router-link
                   :to="`/incidents/${incident.id}`"
-                  class="btn btn-secondary btn-sm"
-                  title="View Incident Details"
+                  class="btn btn-primary btn-sm"
+                  title="Lihat Detail Lengkap Insiden"
                 >
-                  View
+                  Detail
                 </router-link>
-                
+
                 <button
+                  v-if="incident.status !== 'pending' && incident.status !== 'resolved'"
                   class="btn btn-warning btn-sm btn-action"
-                  title="Ditangani"
-                  :disabled="incident.status === 'pending' || incident.status === 'resolved'"
-                  @click="openActionModal('pending', incident.id)"
+                  title="Tandai Sedang Ditangani"
+                  @click="openActionModal('pending', incident)"
                 >
-                  <img src="https://img.icons8.com/?size=100&id=s4MzQ849Sdas&format=png&color=000000" alt="pending" class="icon-action" /> Ditangani
+                  Ditangani
                 </button>
 
                 <button
+                  v-if="incident.status !== 'resolved'"
                   class="btn btn-success btn-sm btn-action"
-                  title="Selesai"
-                  :disabled="incident.status === 'resolved'"
-                  @click="openActionModal('resolved', incident.id)"
+                  title="Tandai Selesai"
+                  @click="openActionModal('resolved', incident)"
                 >
-                  <img src="https://img.icons8.com/?size=100&id=3sGpukxLxwGk&format=png&color=000000" alt="resolved" class="icon-action" /> Selesai
+                  Selesai
+                </button>
+
+                <button
+                  v-if="incident.status === 'resolved'"
+                  class="btn btn-secondary btn-sm btn-action"
+                  title="Buka Kembali Insiden"
+                  @click="openActionModal('reopen', incident)"
+                >
+                  Buka Lagi
                 </button>
 
                 <button
                   class="btn btn-danger btn-sm btn-action"
-                  title="Clear Data"
-                  @click="openClearModal(incident.id)"
+                  title="Hapus Data Insiden"
+                  @click="openClearModal(incident)"
                 >
-                  <img src="https://img.icons8.com/?size=100&id=67884&format=png&color=000000" alt="clear" class="icon-action" /> Clear
+                  Hapus
                 </button>
               </div>
             </div>
           </li>
         </ul>
       </div>
+
+      <!-- Card View -->
+      <div v-else class="incidents-grid view-card">
+        <div
+          v-for="incident in displayedIncidents"
+          :key="incident.id"
+          class="grid-card"
+          :class="`incident-${incident.status || 'open'}`"
+        >
+          <div class="grid-card-header">
+            <div>
+              <div class="monitor-title-line">
+                <span
+                  class="live-dot"
+                  :class="incident.monitor?.last_status === 'up' ? 'dot-up' : 'dot-down'"
+                ></span>
+                <span class="incident-id-pill">#{{ incident.id }}</span>
+                <router-link :to="`/incidents/${incident.id}`" class="monitor-title-link">
+                  {{ incident.monitor_name || `Monitor #${incident.monitor_id}` }}
+                </router-link>
+              </div>
+              <div class="monitor-meta-line">
+                <span v-if="incident.monitor?.type" class="meta-chip chip-type">
+                  {{ incident.monitor.type.toUpperCase() }}
+                </span>
+                <span v-if="incident.monitor?.group_name" class="meta-chip chip-group">
+                  {{ incident.monitor.group_name }}
+                </span>
+                <span v-if="incident.monitor?.target" class="target-text">{{ incident.monitor.target }}</span>
+              </div>
+            </div>
+            <span class="status-badge" :class="`status-${incident.status || 'open'}`">
+              {{ getStatusLabel(incident.status || 'open') }}
+            </span>
+          </div>
+
+          <div class="grid-card-body">
+            <div class="grid-stats-mini">
+              <div class="mini-stat">
+                <span class="mini-stat-label">Mulai</span>
+                <span class="mini-stat-val">{{ formatDateTime(incident.started_at) }}</span>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Durasi</span>
+                <span class="mini-stat-val">{{ getIncidentDuration(incident, nowMs) }}</span>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Alert Status</span>
+                <span class="mini-stat-val">{{ getAlertStatusLabel(incident.alert_status) }}</span>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">PIC / Log</span>
+                <span class="mini-stat-val">
+                  {{ incident.acknowledged_by || '-' }} ({{ incident.alert_log?.length || 0 }} log)
+                </span>
+              </div>
+            </div>
+
+            <div class="message-primary">
+              {{ getIncidentSummaryMessage(incident) }}
+            </div>
+            <div
+              v-if="getIncidentLatestNote(incident) && getIncidentLatestNote(incident) !== getIncidentSummaryMessage(incident)"
+              class="message-note"
+            >
+              📝 {{ getIncidentLatestNote(incident) }}
+            </div>
+          </div>
+
+          <div class="grid-card-footer">
+            <router-link :to="`/incidents/${incident.id}`" class="btn btn-primary btn-sm">
+              Detail Lengkap
+            </router-link>
+            <button
+              v-if="incident.status !== 'pending' && incident.status !== 'resolved'"
+              class="btn btn-warning btn-sm"
+              @click="openActionModal('pending', incident)"
+            >
+              Ditangani
+            </button>
+            <button
+              v-if="incident.status !== 'resolved'"
+              class="btn btn-success btn-sm"
+              @click="openActionModal('resolved', incident)"
+            >
+              Selesai
+            </button>
+            <button
+              v-if="incident.status === 'resolved'"
+              class="btn btn-secondary btn-sm"
+              @click="openActionModal('reopen', incident)"
+            >
+              Buka Lagi
+            </button>
+            <button class="btn btn-danger btn-sm" @click="openClearModal(incident)">
+              Hapus
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Modal -->
+    <div v-if="showActionModal" class="modal-overlay" @click.self="showActionModal = false">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>{{ actionModalTitle }}</h3>
+          <button class="btn btn-secondary btn-sm" @click="showActionModal = false">✖</button>
+        </div>
+        <div class="modal-body">
+          <p v-if="actionTargetIncident" class="modal-context">
+            Insiden <strong>#{{ actionTargetIncident.id }}</strong> —
+            {{ actionTargetIncident.monitor_name || `Monitor #${actionTargetIncident.monitor_id}` }}
+          </p>
+          <label class="form-label">
+            {{ actionType === 'reopen' ? 'Alasan membuka kembali (opsional)' : 'Catatan penanganan (opsional)' }}
+          </label>
+          <textarea
+            v-model="actionMessage"
+            rows="4"
+            class="form-control"
+            placeholder="Tambahkan catatan investigasi, akar masalah, atau tindakan perbaikan..."
+          ></textarea>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="showActionModal = false">Batal</button>
+          <button class="btn btn-primary" :disabled="actionLoading" @click="confirmAction">
+            {{ actionLoading ? 'Memproses...' : actionModalSubmitLabel }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clear Data Modal -->
+    <div v-if="showClearModal" class="modal-overlay" @click.self="showClearModal = false">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>⚠ Konfirmasi Hapus Insiden</h3>
+          <button class="btn btn-secondary btn-sm" @click="showClearModal = false">✖</button>
+        </div>
+        <div class="modal-body">
+          <p class="warning-text">
+            Apakah Anda yakin ingin menghapus insiden
+            <span v-if="clearTargetIncident">
+              #{{ clearTargetIncident.id }} ({{ clearTargetIncident.monitor_name }})
+            </span>?
+          </p>
+          <p class="warning-subtext">Semua log aktivitas pada insiden ini akan ikut terhapus dan tidak dapat dikembalikan.</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="showClearModal = false">Batal</button>
+          <button class="btn btn-danger" :disabled="clearLoading" @click="confirmClearData">
+            {{ clearLoading ? 'Menghapus...' : 'Ya, Hapus Insiden' }}
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Pagination -->
-    <div v-if="!loading && filteredIncidents.length > 0" class="pagination-wrapper">
+    <div v-if="!loading && displayedIncidents.length > 0" class="pagination-wrapper">
       <div class="pagination-left">
-        <span class="pagination-showing">Showing {{ paginationStart }} to {{ paginationEnd }} of {{ pagination.total }} entries</span>
+        <span class="pagination-showing">
+          Menampilkan {{ paginationStart }} - {{ paginationEnd }} dari {{ pagination.total }} insiden
+        </span>
       </div>
-      
+
       <div class="pagination-right">
-        <button
-          @click="previousPage"
-          :disabled="pagination.current_page === 1"
-          class="pagination-nav-btn"
-        >
+        <button @click="previousPage" :disabled="pagination.current_page === 1" class="pagination-nav-btn">
           Back
         </button>
 
         <div class="pagination-pages">
           <button
-            v-for="p in visiblePages"
-            :key="p"
+            v-for="(p, idx) in visiblePages"
+            :key="`${p}-${idx}`"
             class="pagination-page-btn"
-            :class="{ 'active': p === pagination.current_page, 'dots': p === '...' }"
+            :class="{ active: p === pagination.current_page, dots: p === '...' }"
             :disabled="p === '...'"
             @click="gotoPage(p)"
           >
             {{ p }}
           </button>
         </div>
-        
-        <button
-          @click="nextPage"
-          :disabled="pagination.current_page >= pagination.last_page"
-          class="pagination-nav-btn"
-        >
+
+        <button @click="nextPage" :disabled="pagination.current_page >= pagination.last_page" class="pagination-nav-btn">
           Next
         </button>
 
@@ -297,23 +524,37 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useMonitorStore } from '../stores/monitors'
 import api from '../services/api'
+import {
+  formatDurationSeconds,
+  getIncidentDuration,
+  formatDateTime,
+  formatRelativeTime,
+  getStatusLabel,
+  getAlertStatusLabel,
+  getIncidentLatestNote,
+  getIncidentSummaryMessage
+} from '../utils/incidentHelpers'
 
 const monitorStore = useMonitorStore()
 
 const loading = ref(true)
 const incidents = ref([])
+const apiSummary = ref(null)
 const availableMonitors = ref([])
 const statusFilter = ref('')
 const monitorFilter = ref('')
+const typeFilter = ref('')
+const searchQuery = ref('')
 const sortBy = ref('date-desc')
-const showFilters = ref(false)
-const showSort = ref(false)
-const newNotes = ref({})
 const serverError = ref(false)
 const viewMode = ref('list')
+const nowMs = ref(Date.now())
+
+let tickerId = null
+let searchDebounceId = null
 
 const pagination = ref({
   current_page: 1,
@@ -322,23 +563,52 @@ const pagination = ref({
   total: 0
 })
 
-// Action modal state for handling messages when acknowledging/resolving
+// Action modal state
 const showActionModal = ref(false)
-const actionType = ref('') // 'pending' or 'resolved'
+const actionType = ref('') // 'pending' | 'resolved' | 'reopen'
 const actionIncidentId = ref(null)
+const actionTargetIncident = ref(null)
 const actionMessage = ref('')
 const actionLoading = ref(false)
 
 // Clear data modal state
 const showClearModal = ref(false)
 const clearIncidentId = ref(null)
+const clearTargetIncident = ref(null)
 const clearLoading = ref(false)
 
-const pagesList = computed(() => {
-  const last = pagination.value.last_page || 1
-  const arr = []
-  for (let i = 1; i <= last; i++) arr.push(i)
-  return arr
+const hasActiveFilters = computed(() => {
+  return Boolean(statusFilter.value || monitorFilter.value || typeFilter.value || searchQuery.value.trim())
+})
+
+const computedSummary = computed(() => {
+  if (apiSummary.value) return apiSummary.value
+  const list = incidents.value
+  const resolved = list.filter(i => i.status === 'resolved')
+  const durations = resolved
+    .filter(i => i.duration_seconds !== null && i.duration_seconds !== undefined)
+    .map(i => i.duration_seconds)
+
+  return {
+    total: pagination.value.total || list.length,
+    open: list.filter(i => (i.status || 'open') === 'open').length,
+    pending: list.filter(i => i.status === 'pending' || i.status === 'investigating').length,
+    resolved: resolved.length,
+    ongoing: list.filter(i => !i.resolved).length,
+    avg_duration_seconds: durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null
+  }
+})
+
+const actionModalTitle = computed(() => {
+  if (actionType.value === 'pending') return 'Tandai: Sedang Ditangani'
+  if (actionType.value === 'resolved') return 'Tandai: Insiden Selesai'
+  return 'Buka Kembali Insiden'
+})
+
+const actionModalSubmitLabel = computed(() => {
+  if (actionType.value === 'pending') return 'Tandai Ditangani'
+  if (actionType.value === 'resolved') return 'Tandai Selesai'
+  return 'Buka Kembali'
 })
 
 const paginationStart = computed(() => {
@@ -355,141 +625,89 @@ const visiblePages = computed(() => {
   const current = pagination.value.current_page
   const last = pagination.value.last_page
   const pages = []
-  
-  // Always show first page
+
   pages.push(1)
-  
-  // Show pages around current page
   for (let i = Math.max(2, current - 1); i <= Math.min(current + 1, last); i++) {
     if (!pages.includes(i)) pages.push(i)
   }
-  
-  // Add dots and last pages if needed
   if (current + 2 < last) {
-    if (current + 2 < last - 1) {
-      pages.push('...')
-    }
+    if (current + 2 < last - 1) pages.push('...')
     if (!pages.includes(last - 1)) pages.push(last - 1)
   }
-  
-  // Always show last page if > 1
   if (last > 1 && !pages.includes(last)) {
     pages.push(last)
   }
-  
   return pages
 })
 
-const filteredIncidents = computed(() => {
-  // Clone incidents array for sorting
-  let result = [...incidents.value]
-  
-  // Apply sorting
-  if (sortBy.value === 'date-desc') {
-    result.sort((a, b) => {
-      const dateA = new Date(a.started_at || a.last_check_at || 0)
-      const dateB = new Date(b.started_at || b.last_check_at || 0)
-      return dateB - dateA
-    })
-  } else if (sortBy.value === 'date-asc') {
-    result.sort((a, b) => {
-      const dateA = new Date(a.started_at || a.last_check_at || 0)
-      const dateB = new Date(b.started_at || b.last_check_at || 0)
-      return dateA - dateB
-    })
-  } else if (sortBy.value === 'status') {
-    const statusOrder = { 'open': 1, 'pending': 2, 'resolved': 3 }
-    result.sort((a, b) => {
-      const statusA = statusOrder[a.status || 'open'] || 0
-      const statusB = statusOrder[b.status || 'open'] || 0
-      return statusA - statusB
-    })
-  } else if (sortBy.value === 'name') {
-    result.sort((a, b) => {
-      const nameA = (a.monitor_name || '').toLowerCase()
-      const nameB = (b.monitor_name || '').toLowerCase()
-      return nameA.localeCompare(nameB)
-    })
-  }
-  
-  return result
+const displayedIncidents = computed(() => {
+  return [...incidents.value]
 })
 
 onMounted(async () => {
-  await fetchIncidents()
-  await fetchMonitors()
-  
-  // Close dropdowns when clicking outside
-  document.addEventListener('click', closeAllDropdowns)
+  await Promise.all([fetchIncidents(), fetchMonitors()])
+  tickerId = setInterval(() => {
+    nowMs.value = Date.now()
+  }, 15000)
 })
 
-watch([statusFilter, monitorFilter], () => {
+onUnmounted(() => {
+  if (tickerId) clearInterval(tickerId)
+  if (searchDebounceId) clearTimeout(searchDebounceId)
+})
+
+watch([statusFilter, monitorFilter, typeFilter, sortBy], () => {
   pagination.value.current_page = 1
   fetchIncidents()
 })
 
-function closeAllDropdowns() {
-  showFilters.value = false
-  showSort.value = false
-}
+watch(searchQuery, () => {
+  if (searchDebounceId) clearTimeout(searchDebounceId)
+  searchDebounceId = setTimeout(() => {
+    pagination.value.current_page = 1
+    fetchIncidents()
+  }, 350)
+})
 
-function toggleFilters() {
-  showSort.value = false
-  showFilters.value = !showFilters.value
-}
-
-function toggleSort() {
-  showFilters.value = false
-  showSort.value = !showSort.value
+function resetFilters() {
+  statusFilter.value = ''
+  monitorFilter.value = ''
+  typeFilter.value = ''
+  searchQuery.value = ''
+  sortBy.value = 'date-desc'
 }
 
 async function fetchIncidents() {
   loading.value = true
-  
+  serverError.value = false
+
   try {
     const params = {
       page: pagination.value.current_page,
       per_page: pagination.value.per_page,
-      // Fetch all statuses by default
-      include_all_statuses: true
+      sort: sortBy.value
     }
-    
-    // Only filter by status if explicitly selected
-    if (statusFilter.value && statusFilter.value !== '') {
-      params.status = statusFilter.value
-      delete params.include_all_statuses
-    }
-    
-    if (monitorFilter.value) {
-      params.monitor_id = monitorFilter.value
-    }
-    
+
+    if (statusFilter.value) params.status = statusFilter.value
+    if (monitorFilter.value) params.monitor_id = monitorFilter.value
+    if (typeFilter.value) params.type = typeFilter.value
+    if (searchQuery.value.trim()) params.search = searchQuery.value.trim()
+
     const response = await api.incidents.getAll(params)
-    
-    console.log('Full API Response:', response)
-    console.log('Response Data:', response.data)
-    
+
     if (response.data && response.data.success) {
-      const responseData = response.data.data // Laravel pagination wraps in 'data'
-      
-      console.log('Extracted Data:', responseData)
-      
-      // Handle Laravel paginated response structure
+      const responseData = response.data.data
+      apiSummary.value = response.data.summary || null
+
       if (responseData && typeof responseData === 'object' && 'data' in responseData) {
-        // Laravel pagination format: { current_page, data: [...], total, ... }
         incidents.value = responseData.data || []
-        
         pagination.value = {
           current_page: responseData.current_page || 1,
           last_page: responseData.last_page || 1,
-          per_page: responseData.per_page || 10,
+          per_page: responseData.per_page || pagination.value.per_page,
           total: responseData.total || 0
         }
-        
-        console.log('Incidents loaded:', incidents.value.length)
-        console.log('Pagination:', pagination.value)
       } else if (Array.isArray(responseData)) {
-        // Direct array response
         incidents.value = responseData
         pagination.value = {
           current_page: 1,
@@ -497,41 +715,19 @@ async function fetchIncidents() {
           per_page: pagination.value.per_page,
           total: responseData.length
         }
-        console.log('Incidents loaded (array):', incidents.value.length)
       } else {
-        console.warn('Unexpected response structure:', response.data)
         incidents.value = []
-        pagination.value = {
-          current_page: 1,
-          last_page: 1,
-          per_page: pagination.value.per_page,
-          total: 0
-        }
       }
     } else {
       incidents.value = []
-      pagination.value = {
-        current_page: 1,
-        last_page: 1,
-        per_page: pagination.value.per_page,
-        total: 0
-      }
     }
   } catch (err) {
     console.error('Failed to load incidents:', err)
-    
     if (err.code === 'ERR_NETWORK') {
       serverError.value = true
-      console.error('Server tidak dapat dijangkau')
     } else if (err.response?.status === 500) {
       alert('Server error. Silakan cek log server Laravel untuk detail error.')
-    } else if (err.response?.status === 401) {
-      // Auth error will be handled by api interceptor
-      console.error('Authentication error')
-    } else {
-      console.error(`Error: ${err.response?.data?.message || err.message}`)
     }
-    
     incidents.value = []
   } finally {
     loading.value = false
@@ -541,25 +737,16 @@ async function fetchIncidents() {
 async function fetchMonitors() {
   try {
     await monitorStore.fetchMonitors()
-    availableMonitors.value = monitorStore.monitors
+    availableMonitors.value = Array.isArray(monitorStore.monitors) ? monitorStore.monitors : []
   } catch (err) {
     console.error('Failed to load monitors:', err)
   }
 }
 
-async function markAsPending(incidentId) {
-  // Open modal to collect optional message instead of immediately acting
-  openActionModal('pending', incidentId)
-}
-
-async function markAsSolved(incidentId) {
-  // Open modal to collect optional message instead of immediately acting
-  openActionModal('resolved', incidentId)
-}
-
-function openActionModal(type, incidentId) {
+function openActionModal(type, incident) {
   actionType.value = type
-  actionIncidentId.value = incidentId
+  actionIncidentId.value = incident.id
+  actionTargetIncident.value = incident
   actionMessage.value = ''
   showActionModal.value = true
 }
@@ -569,14 +756,14 @@ async function confirmAction() {
   actionLoading.value = true
 
   try {
-    console.log('confirmAction payload', { incidentId: actionIncidentId.value, type: actionType.value, note: actionMessage.value })
     let response
     if (actionType.value === 'pending') {
       response = await api.incidents.acknowledge(actionIncidentId.value, { note: actionMessage.value })
     } else if (actionType.value === 'resolved') {
       response = await api.incidents.resolve(actionIncidentId.value, { note: actionMessage.value })
+    } else if (actionType.value === 'reopen') {
+      response = await api.incidents.reopen(actionIncidentId.value, { reason: actionMessage.value || 'Dibuka kembali dari daftar insiden' })
     }
-    console.log('confirmAction response', response)
 
     if (response?.data && response.data.success) {
       showActionModal.value = false
@@ -586,18 +773,15 @@ async function confirmAction() {
     }
   } catch (err) {
     console.error('Action failed:', err)
-    if (err.code === 'ERR_NETWORK') {
-      alert('Server tidak dapat dijangkau. Pastikan Laravel server berjalan')
-    } else {
-      alert(`Terjadi kesalahan: ${err.response?.data?.message || err.message}`)
-    }
+    alert(`Terjadi kesalahan: ${err.response?.data?.message || err.message}`)
   } finally {
     actionLoading.value = false
   }
 }
 
-function openClearModal(incidentId) {
-  clearIncidentId.value = incidentId
+function openClearModal(incident) {
+  clearIncidentId.value = incident.id
+  clearTargetIncident.value = incident
   showClearModal.value = true
 }
 
@@ -606,10 +790,7 @@ async function confirmClearData() {
   clearLoading.value = true
 
   try {
-    console.log('Clearing incident data:', clearIncidentId.value)
     const response = await api.incidents.delete(clearIncidentId.value)
-    console.log('Clear response:', response)
-
     if (response?.data && response.data.success) {
       showClearModal.value = false
       await fetchIncidents()
@@ -618,105 +799,30 @@ async function confirmClearData() {
     }
   } catch (err) {
     console.error('Clear failed:', err)
-    if (err.code === 'ERR_NETWORK') {
-      alert('Server tidak dapat dijangkau. Pastikan Laravel server berjalan')
-    } else {
-      alert(`Terjadi kesalahan: ${err.response?.data?.message || err.message}`)
-    }
+    alert(`Terjadi kesalahan: ${err.response?.data?.message || err.message}`)
   } finally {
     clearLoading.value = false
   }
 }
 
-function getIncidentMessage(incident) {
-  const logs = incident.alert_log || []
-  if (Array.isArray(logs) && logs.length) {
-    const last = logs[logs.length - 1]
-    // Backend stores notes inside the 'metadata' object
-    const meta = last.metadata || {}
-    return meta.note || meta.resolution_note || meta.note_content || last.message || incident.error_message || '-'
-  }
-  return incident.error_message || incident.message || '-'
-}
-
-async function reopenIncident(incidentId) {
-  if (!confirm('Apakah Anda yakin ingin membuka kembali incident ini?')) {
-    return
-  }
-  
-  try {
-    const response = await api.incidents.reopen(incidentId)
-    
-    if (response.data && response.data.success) {
-      await fetchIncidents()
-    } else {
-      alert(response.data?.message || 'Gagal membuka kembali incident')
-    }
-  } catch (err) {
-    console.error('Failed to reopen incident:', err)
-    
-    if (err.code === 'ERR_NETWORK') {
-      alert('Server tidak dapat dijangkau. Pastikan Laravel server berjalan')
-    } else {
-      alert(`Terjadi kesalahan: ${err.response?.data?.message || err.message}`)
-    }
-  }
-}
-
-async function addNote(incidentId) {
-  const content = newNotes.value[incidentId]?.trim()
-  if (!content) {
-    alert('Silakan masukkan catatan terlebih dahulu')
-    return
-  }
-  
-  try {
-    const response = await api.incidents.addNote(incidentId, { content })
-    
-    if (response.data && response.data.success) {
-      newNotes.value[incidentId] = ''
-      await fetchIncidents()
-    } else {
-      alert(response.data?.message || 'Gagal menambahkan catatan')
-    }
-  } catch (err) {
-    console.error('Failed to add note:', err)
-    
-    if (err.code === 'ERR_NETWORK') {
-      alert('Server tidak dapat dijangkau. Pastikan Laravel server berjalan')
-    } else {
-      alert(`Terjadi kesalahan: ${err.response?.data?.message || err.message}`)
-    }
-  }
-}
-
 function previousPage() {
-  const currentPage = pagination.value.current_page
-  if (currentPage > 1) {
-    pagination.value.current_page = currentPage - 1
-    console.log('Previous page:', pagination.value.current_page)
+  if (pagination.value.current_page > 1) {
+    pagination.value.current_page -= 1
     fetchIncidents()
   }
 }
 
 function nextPage() {
-  const currentPage = pagination.value.current_page
-  const lastPage = pagination.value.last_page
-  if (currentPage < lastPage) {
-    pagination.value.current_page = currentPage + 1
-    console.log('Next page:', pagination.value.current_page)
+  if (pagination.value.current_page < pagination.value.last_page) {
+    pagination.value.current_page += 1
     fetchIncidents()
   }
 }
 
 function gotoPage(n) {
-  // Ignore if dots clicked
   if (n === '...') return
-  
   const page = Number(n)
-  if (isNaN(page) || page < 1) return
-  if (page === pagination.value.current_page) return
-  
+  if (Number.isNaN(page) || page < 1 || page === pagination.value.current_page) return
   pagination.value.current_page = page
   fetchIncidents()
 }
@@ -726,901 +832,683 @@ function changePerPage() {
   fetchIncidents()
 }
 
-function getIncidentDuration(incident) {
-  const start = new Date(incident.started_at)
-  const end = incident.resolved_at ? new Date(incident.resolved_at) : new Date()
-  
-  const diffMs = end - start
-  const diffMins = Math.floor(diffMs / 60000)
-  const diffHours = Math.floor(diffMins / 60)
-  const diffDays = Math.floor(diffHours / 24)
-  
-  if (diffDays > 0) {
-    return `${diffDays}d ${diffHours % 24}h ${diffMins % 60}m`
-  } else if (diffHours > 0) {
-    return `${diffHours}h ${diffMins % 60}m`
-  } else {
-    return `${diffMins}m`
-  }
-}
-
-function formatDate(dateString) {
-  const date = new Date(dateString)
-  return date.toLocaleDateString() + ' ' + date.toLocaleTimeString()
-}
-
-function getStatusLabel(status) {
-  const statusLabels = {
-    'open': 'OPEN',
-    'pending': 'DITANGANI',
-    'investigating': 'INVESTIGASI',
-    'resolved': 'SELESAI'
-  }
-  return statusLabels[status] || status.toUpperCase()
-}
-
 async function retryConnection() {
   serverError.value = false
-  loading.value = true
-  
-  try {
-    await fetchIncidents()
-    await fetchMonitors()
-  } catch (err) {
-    console.error('Retry failed:', err)
-    serverError.value = true
-    loading.value = false
-  }
+  await Promise.all([fetchIncidents(), fetchMonitors()])
 }
 </script>
 
 <style scoped>
 .incidents {
-  padding: 18px 28px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 24px 20px;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  gap: 16px;
   flex-wrap: wrap;
-  gap: 12px;
-  /* keep default small-screen spacing; enhanced styles applied at desktop breakpoint */
+  padding: 22px 24px;
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(15, 23, 36, 0.05);
+  margin-bottom: 18px;
 }
 
-/* Desktop: center page and give header proper breathing space */
-@media (min-width: 1024px) {
-  .incidents { max-width: 1200px; margin: 0 auto; padding: 28px 20px; }
-
-  .page-header {
-    padding: 22px 24px;
-    background: #ffffff;
-    border-radius: 12px;
-    box-shadow: 0 10px 30px rgba(15,23,36,0.04);
-    margin-bottom: 20px;
-    align-items: center;
-    gap: 18px;
-  }
-
-  .page-header h1 {
-    font-size: 1.9rem;
-    margin: 0;
-    line-height: 1;
-  }
-
-  .header-actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-
-  .filter-group { min-width: 220px; }
+.header-title-group h1 {
+  margin: 0 0 4px 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1e293b;
 }
 
-.page-header h1 {
+.header-subtitle {
   margin: 0;
-  color: #2c3e50;
+  font-size: 0.9rem;
+  color: #64748b;
 }
 
 .header-actions {
   display: flex;
-  gap: 15px;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-.action-buttons {
-  display: flex;
-  gap: 10px;
-  align-items: center;
+.view-toggle {
+  display: inline-flex;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
 }
 
-.dropdown {
-  position: relative;
+.toggle-btn {
+  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.toggle-btn.active {
+  background: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .action-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
   background: #ffffff;
-  border: 1px solid #dfe6e9;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #2d3436;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.action-btn:hover {
-  background: #f8f9fa;
-  border-color: #b2bec3;
-}
-
-.dropdown.is-active .action-btn {
-  background: #f8f9fa;
-  border-color: #3498db;
-}
-
-.action-btn .icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.dropdown-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 220px;
-  background: #ffffff;
-  border: 1px solid #dfe6e9;
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  z-index: 100;
-  animation: dropdownFadeIn 0.15s ease;
-}
-
-@keyframes dropdownFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.dropdown-content {
-  padding: 8px;
-}
-
-.dropdown-label {
-  display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: #636e72;
-  margin-bottom: 6px;
-  padding: 0 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.dropdown-item {
-  display: block;
-  width: 100%;
-  padding: 10px 12px;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  text-align: left;
-  font-size: 14px;
-  color: #2d3436;
+  color: #334155;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.2s;
 }
 
-.dropdown-item:hover {
-  background: #f1f3f5;
+.action-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
 }
 
-.dropdown-item.is-active {
-  background: #e3f2fd;
-  color: #2980b9;
-  font-weight: 600;
-}
-
-.dropdown-content .form-control {
-  margin-top: 4px;
-}
-
-.filter-group {
-  min-width: 150px;
-}
-
-.incidents-list {
-  display: block;
-  max-width: none;
-  margin: 0;
-  width: 100%;
-  padding: 0;
-  list-style: none;
-}
-
-.incidents-list.view-card {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px;
-  max-width: none;
-}
-
-/* List-mode (compact vertical list) */
-.incidents-list.view-list .incident-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  box-shadow: none;
-  border-left-width: 6px;
-  border-radius: 4px;
-  margin-bottom: 0;
-  border-bottom: 1px solid #e8eaed;
-  background: transparent;
-}
-
-/* List header and row layout */
-.list-wrapper {
-  max-width: none;
-  margin: 0;
-  padding: 0 8px;
-  width: 100%;
-}
-.list-header {
-  display: flex;
-  gap: 12px;
-  padding: 10px 16px;
-  font-weight: 700;
-  color: #445569;
-  border-bottom: 2px solid #cbd5e0;
-  border-top: 2px solid #cbd5e0;
-  background: #f7fafc;
-  align-items: center;
-}
-.list-header .col,
-.list-row .col {
-  padding: 6px 10px;
-}
-.list-header .name { flex: 2 1 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.list-header .status { flex: 0 0 110px; text-align: center; white-space: nowrap; }
-.list-header .datetime { flex: 0 0 200px; text-align: left; white-space: nowrap; }
-.list-header .message { flex: 2 1 350px; white-space: nowrap; }
-.list-header .actions { flex: 0 0 360px; text-align: center; white-space: nowrap; }
-
-.list-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 16px;
-}
-.list-row .name { 
-  flex: 2 1 240px; 
-  white-space: nowrap; 
-  overflow: hidden; 
-  text-overflow: ellipsis;
-  align-self: center;
-}
-.list-row .status { 
-  flex: 0 0 110px; 
-  text-align: center; 
-  white-space: nowrap;
-  align-self: center;
-}
-.list-row .datetime { 
-  flex: 0 0 200px; 
-  text-align: left; 
-  color: #6b7a86; 
-  font-size: 0.95em; 
-  white-space: nowrap;
-  align-self: center;
-}
-.list-row .message { 
-  flex: 2 1 350px; 
-  color: #3b4a54;
-  word-wrap: break-word;
-  white-space: normal;
-  line-height: 1.5;
-  overflow-wrap: break-word;
-  align-self: center;
-}
-.list-row .message {
-  cursor: help;
-}
-.list-row .actions { 
-  flex: 0 0 360px; 
-  text-align: right; 
-  display: flex; 
-  gap: 6px; 
-  justify-content: flex-end; 
-  align-items: center;
-  align-self: center;
-}
-
-.list-row .actions .btn { margin-left: 0 }
-.list-row .actions .btn-sm { padding: 6px 10px; min-width: 82px }
-.list-row a { color: #2c3e50; text-decoration: none }
-.list-row a:hover { color: #3498db }
-
-/* Small tweak to status badge for compact list */
-.incidents-list.view-list .status-badge { padding: 4px 8px; font-size: 0.75em }
-
-
-.incidents-list.view-list .incident-header {
-  padding: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border-bottom: none;
-  flex: 1;
-}
-
-.incidents-list.view-list .incident-card {
-  display: block;
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
-  box-shadow: none;
-  border-left-width: 6px;
-  border-radius: 0;
-  margin-bottom: 0;
-  border-bottom: 1px solid #eef1f3;
-  background: transparent;
-}
-
-.incidents-list.view-list .incident-card + .incident-card {
-  /* ensure consistent separation */
-  margin-top: 0;
-}
-
-
-/* Hide verbose sections in list mode for compactness */
-.incidents-list.view-list .incident-details,
-.incidents-list.view-list .incident-stats,
-.incidents-list.view-list .incident-notes,
-.incidents-list.view-list .add-note-form {
-  display: none;
-}
-
-.incident-card {
-  background: white;
-  border-radius: 6px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-  border-left: 3px solid #bdc3c7;
-  overflow: hidden;
-  display: block;
-  width: 100%;
-  margin-bottom: 12px;
-  list-style: none;
-  padding: 0;
-}
-
-/* Card-mode overrides */
-.incidents-list.view-card .incident-card {
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-  margin-bottom: 0;
-}
-
-.incident-card.incident-open {
-  border-left-color: #e74c3c;
-}
-
-.incident-card.incident-pending {
-  border-left-color: #f39c12;
-}
-
-.incident-card.incident-resolved {
-  border-left-color: #27ae60;
-}
-
-.incident-header {
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.incident-info {
-  flex: 1;
-  width: 100%;
-}
-
-.incident-title {
-  margin: 0 0 8px 0;
-  font-size: 1.05em;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.incident-title a {
-  color: #2c3e50;
-  text-decoration: none;
-}
-
-.incident-title a:hover {
-  color: #3498db;
-}
-
-.incident-meta {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.status-badge {
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.75em;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
-}
-
-.status-badge.status-open {
-  background-color: #ffebee;
-  color: #c62828;
-}
-
-.status-badge.status-pending {
-  background-color: #fff8e1;
-  color: #ef6c00;
-}
-
-.status-badge.status-resolved {
-  background-color: #e8f5e8;
-  color: #2e7d32;
-}
-
-.incident-duration {
-  font-size: 0.85em;
-  color: #7f8c8d;
-  font-weight: 500;
-}
-
-.incident-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  padding-top: 4px;
-  border-top: 1px dashed #e8eaed;
-}
-
-.incident-details {
-  padding: 12px;
-  flex-grow: 1;
-  background-color: #f8f9fa;
-}
-
-.incident-timeline {
-  margin-bottom: 10px;
-}
-
-.timeline-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 8px;
-  padding: 10px;
-  background: white;
-  border-radius: 6px;
-  border-left: 4px solid #e8eaed;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-}
-
-.timeline-item:last-child {
-  margin-bottom: 0;
-}
-
-.timeline-badge {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: white;
-  font-size: 0.85em;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-}
-
-.timeline-badge.timeline-start {
-  background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
-}
-
-.timeline-item:has(.timeline-start) {
-  border-left-color: #e74c3c;
-}
-
-.timeline-badge.timeline-acknowledged {
-  background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
-}
-
-.timeline-item:has(.timeline-acknowledged) {
-  border-left-color: #f39c12;
-}
-
-.timeline-badge.timeline-resolved {
-  background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
-}
-
-.timeline-item:has(.timeline-resolved) {
-  border-left-color: #27ae60;
-}
-
-.timeline-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.timeline-time {
-  font-size: 0.7em;
-  color: #95a5a6;
-  margin-bottom: 4px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
-}
-
-.timeline-text {
-  color: #2c3e50;
-  font-size: 0.9em;
-  line-height: 1.5;
-}
-
-.timeline-text strong {
-  color: #1a252f;
-  font-weight: 600;
-}
-
-.error-message {
-  margin-top: 4px;
-  padding: 6px 10px;
-  background-color: #ffebee;
-  border-left: 2px solid #e74c3c;
-  border-radius: 3px;
-  font-size: 0.85em;
-  color: #c62828;
-}
-
-.incident-notes {
-  margin-bottom: 10px;
-}
-
-.incident-notes h4 {
-  margin: 0 0 8px 0;
-  color: #5a6c7d;
-  font-size: 0.8em;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.incident-note {
-  background-color: white;
-  border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 6px;
-  border: 1px solid #e8eaed;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-}
-
-.incident-note:last-child {
-  margin-bottom: 0;
-}
-
-.note-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 5px;
-}
-
-.note-header strong {
-  color: #2c3e50;
-}
-
-.note-time {
-  font-size: 0.75em;
-  color: #95a5a6;
-}
-
-.note-content {
-  color: #34495e;
-  font-size: 0.9em;
-  line-height: 1.4;
-}
-
-.add-note-form {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  background: white;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid #e8eaed;
-}
-
-.add-note-form textarea {
-  flex: 1;
-  resize: vertical;
-  min-height: 60px;
-  border: 1px solid #dfe6ed;
-  border-radius: 4px;
-  padding: 8px;
-  font-family: inherit;
-}
-
-.add-note-form textarea:focus {
-  outline: none;
-  border-color: #3498db;
-  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
-}
-
-.incident-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-  padding: 12px;
-  background: #f8f9fa;
-  border-top: 1px solid #e8eaed;
-  margin-top: auto;
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  background: white;
-  border-radius: 6px;
-  border: 1px solid #e0e6ed;
-  transition: all 0.2s ease;
-}
-
-.stat-item:hover {
-  border-color: #3498db;
-  box-shadow: 0 2px 6px rgba(52, 152, 219, 0.15);
-  transform: translateY(-1px);
-}
-
-.stat-label {
-  font-size: 0.65em;
-  color: #7f8c8d;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-weight: 600;
-}
-
-.stat-value {
-  font-weight: 700;
-  color: #2c3e50;
-  font-size: 0.95em;
-}
-
-.no-incidents {
-  text-align: center;
-  padding: 40px 20px;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-
-.server-error {
-  text-align: center;
-  padding: 40px 20px;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  border-left: 4px solid #e74c3c;
-}
-
-.server-error h2 {
-  margin: 0 0 15px 0;
-  color: #e74c3c;
-}
-
-.server-error p {
-  margin: 0 0 20px 0;
-  color: #7f8c8d;
-}
-
-.server-error code {
-  background: #f8f9fa;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-family: 'Courier New', monospace;
-}
-
-.no-incidents h2 {
-  margin: 0 0 15px 0;
-  color: #2c3e50;
-}
-
-.no-incidents p {
-  margin: 0;
-  color: #7f8c8d;
-}
-
-/* Pagination Styles */
-.pagination-wrapper {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 20px;
-  padding: 16px 0;
-  border-top: 1px solid #e8eaed;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.pagination-left {
-  display: flex;
-  align-items: center;
-}
-
-.pagination-showing {
-  font-size: 14px;
-  color: #636e72;
-}
-
-.pagination-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pagination-nav-btn {
-  padding: 6px 14px;
-  background: #ffffff;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  color: #555;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  font-weight: 400;
-}
-
-.pagination-nav-btn:hover:not(:disabled) {
-  background: #f5f5f5;
-  border-color: #aaa;
-}
-
-.pagination-nav-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  background: #f9f9f9;
-  color: #999;
-}
-
-.pagination-pages {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.pagination-page-btn {
-  min-width: 32px;
-  height: 32px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  color: #555;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.pagination-page-btn:hover:not(.active) {
-  background: #f5f5f5;
-  border-color: #aaa;
-}
-
-.pagination-page-btn.active {
-  background: #007bff;
-  color: white;
-  border-color: #007bff;
-  font-weight: 500;
-}
-
-.pagination-page-btn.dots {
-  cursor: default;
-  pointer-events: none;
-  border-color: transparent;
-  background: transparent;
-}
-
-.pagination-page-btn:disabled {
+.action-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.pagination-perpage {
+/* Summary KPI Cards */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.summary-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top: 4px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 14px 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(15, 23, 36, 0.04);
+}
+
+.summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(15, 23, 36, 0.08);
+}
+
+.summary-card.active {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.summary-total { border-top-color: #3b82f6; }
+.summary-open { border-top-color: #ef4444; }
+.summary-pending { border-top-color: #f59e0b; }
+.summary-resolved { border-top-color: #10b981; }
+.summary-mttr { border-top-color: #8b5cf6; cursor: default; }
+.summary-mttr:hover { transform: none; }
+
+.summary-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.summary-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.summary-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+/* Filter Toolbar */
+.toolbar-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 8px rgba(15, 23, 36, 0.03);
+}
+
+.search-box {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  padding: 9px 34px 9px 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #1e293b;
+  background: #f8fafc;
+  transition: all 0.2s;
+}
+
+.search-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.clear-search-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: #e2e8f0;
+  color: #475569;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filter-select {
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.filter-select:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+.reset-filter-btn {
+  padding: 8px 12px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reset-filter-btn:hover {
+  background: #e2e8f0;
+}
+
+/* Loading / Empty / Error */
+.loading-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 56px 20px;
+  background: #ffffff;
+  border-radius: 12px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #e2e8f0;
+  border-top-color: #3b82f6;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.no-incidents,
+.server-error {
+  text-align: center;
+  padding: 48px 24px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.server-error {
+  border-left: 4px solid #ef4444;
+}
+
+.server-error h2 { color: #dc2626; margin-bottom: 10px; }
+.no-incidents h2 { color: #1e293b; margin-bottom: 8px; }
+.no-incidents p, .server-error p { color: #64748b; margin: 0; }
+.mt-btn { margin-top: 16px; }
+
+/* List View */
+.list-wrapper {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(15, 23, 36, 0.04);
+}
+
+.list-header {
+  display: grid;
+  grid-template-columns: 2.2fr 1.25fr 1.5fr 2.1fr 1.6fr;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #f8fafc;
+  border-bottom: 2px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #475569;
+}
+
+.incidents-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.incident-card {
+  border-left: 5px solid #cbd5e1;
+  border-bottom: 1px solid #eef2f6;
+  transition: background-color 0.15s ease;
+}
+
+.incident-card:last-child {
+  border-bottom: none;
+}
+
+.incident-card:hover {
+  background-color: #f8fafc;
+}
+
+.incident-card.incident-open { border-left-color: #ef4444; }
+.incident-card.incident-pending,
+.incident-card.incident-investigating { border-left-color: #f59e0b; }
+.incident-card.incident-resolved { border-left-color: #10b981; }
+
+.list-row {
+  display: grid;
+  grid-template-columns: 2.2fr 1.25fr 1.5fr 2.1fr 1.6fr;
+  gap: 12px;
+  padding: 14px 18px;
+  align-items: start;
+}
+
+.col {
+  min-width: 0;
+}
+
+/* Monitor column */
+.monitor-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dot-up {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.dot-down {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+.incident-id-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.monitor-title-link {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #0f172a;
+  text-decoration: none;
+  word-break: break-word;
+}
+
+.monitor-title-link:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.monitor-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.meta-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+
+.chip-type { background: #e0f2fe; color: #0369a1; }
+.chip-group { background: #ede9fe; color: #6d28d9; }
+.chip-priority { background: #fef3c7; color: #92400e; }
+
+.target-text {
+  font-size: 12px;
+  color: #64748b;
+  font-family: 'Courier New', monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 230px;
+}
+
+/* Status column */
+.status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.status-badge.status-open { background: #fee2e2; color: #b91c1c; }
+.status-badge.status-pending,
+.status-badge.status-investigating { background: #fef3c7; color: #b45309; }
+.status-badge.status-resolved { background: #dcfce7; color: #15803d; }
+
+.alert-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.alert-pill.alert-critical_sent,
+.alert-pill.alert-escalated { background: #fef2f2; color: #dc2626; }
+.alert-pill.alert-acknowledged { background: #eff6ff; color: #1d4ed8; }
+.alert-pill.alert-notified { background: #fffbeb; color: #d97706; }
+
+.pic-label {
+  font-size: 11.5px;
+  color: #475569;
+}
+
+/* Timing column */
+.timing-row {
+  display: flex;
+  gap: 6px;
+  font-size: 12.5px;
+  margin-bottom: 3px;
+  align-items: baseline;
+}
+
+.timing-label {
+  color: #64748b;
+  min-width: 44px;
+  font-weight: 600;
+}
+
+.timing-val {
+  color: #1e293b;
+}
+
+.ongoing-pill {
+  color: #dc2626;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.timing-footer {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: 8px;
-  padding-left: 8px;
-  border-left: 1px solid #ddd;
+  flex-wrap: wrap;
+  margin-top: 6px;
 }
 
-.pagination-perpage label {
-  font-size: 14px;
-  color: #636e72;
-  font-weight: 400;
+.duration-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
 }
 
-.perpage-select {
-  padding: 5px 28px 5px 8px;
+.duration-chip.ongoing {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.relative-time {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* Message column */
+.message-primary {
+  font-size: 13px;
+  color: #1e293b;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.message-note {
+  margin-top: 5px;
+  padding: 5px 8px;
+  background: #f8fafc;
+  border-left: 3px solid #3b82f6;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #334155;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.message-meta-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.mini-info {
+  font-size: 11px;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.mini-warn {
+  background: #fef2f2;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.mini-link {
+  font-size: 11.5px;
+  color: #2563eb;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.mini-link:hover {
+  text-decoration: underline;
+}
+
+/* Actions column */
+.col-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+/* Card View */
+.incidents-grid.view-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.grid-card {
   background: #ffffff;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  color: #555;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23555' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  border-top: 4px solid #cbd5e1;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 36, 0.04);
 }
 
-.perpage-select:hover {
-  border-color: #aaa;
-  background-color: #f5f5f5;
+.grid-card.incident-open { border-top-color: #ef4444; }
+.grid-card.incident-pending,
+.grid-card.incident-investigating { border-top-color: #f59e0b; }
+.grid-card.incident-resolved { border-top-color: #10b981; }
+
+.grid-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.perpage-select:focus {
-  outline: none;
-  border-color: #007bff;
-  box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.1);
+.grid-stats-mini {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.form-control {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
+.mini-stat {
+  background: #f8fafc;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #eef2f6;
 }
 
-.form-control:focus {
-  outline: none;
-  border-color: #3498db;
-  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.2);
+.mini-stat-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 2px;
 }
 
+.mini-stat-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.grid-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+/* Buttons */
 .btn {
-  padding: 6px 12px;
+  padding: 7px 14px;
   border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 500;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
@@ -1629,187 +1517,41 @@ async function retryConnection() {
   transition: all 0.2s ease;
 }
 
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn-primary {
-  background-color: #3498db;
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background-color: #2980b9;
-}
-
-.btn-secondary {
-  background-color: #95a5a6;
-  color: white;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background-color: #7f8c8d;
-}
-
-.btn-warning {
-  background-color: #f39c12;
-  color: white;
-}
-
-.btn-warning:hover:not(:disabled) {
-  background-color: #e67e22;
-}
-
-.btn-success {
-  background-color: #27ae60;
-  color: white;
-}
-
-.btn-success:hover:not(:disabled) {
-  background-color: #229954;
-}
-
-.btn-danger {
-  background-color: #e74c3c;
-  color: white;
-}
-
-.btn-danger:hover:not(:disabled) {
-  background-color: #c0392b;
-}
-
 .btn-sm {
-  padding: 6px 12px;
-  font-size: 0.75em;
-  white-space: nowrap;
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-  transition: all 0.2s ease;
+  padding: 6px 10px;
+  font-size: 12px;
 }
 
-.btn-sm:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-}
+.btn-primary { background: #2563eb; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+.btn-secondary { background: #64748b; color: #fff; }
+.btn-secondary:hover:not(:disabled) { background: #475569; }
+.btn-warning { background: #f59e0b; color: #fff; }
+.btn-warning:hover:not(:disabled) { background: #d97706; }
+.btn-success { background: #10b981; color: #fff; }
+.btn-success:hover:not(:disabled) { background: #059669; }
+.btn-danger { background: #ef4444; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #dc2626; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-/* View Link Button with Icon */
-.btn-view-link {
-  position: relative;
-  overflow: hidden;
-  transition: all 0.3s ease;
-}
-
-.btn-view-link .icon-link {
-  width: 16px;
-  height: 16px;
-  margin-right: 4px;
-  transition: all 0.3s ease;
-  filter: brightness(0) invert(1);
-}
-
-.btn-view-link:hover {
-  background: linear-gradient(135deg, #7f8c8d 0%, #636e72 100%);
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 4px 12px rgba(127, 140, 141, 0.4);
-}
-
-.btn-view-link:hover .icon-link {
-  transform: rotate(15deg) scale(1.1);
-}
-
-.btn-view-link:active {
-  transform: translateY(0) scale(0.98);
-}
-
-/* Action Buttons with Icons */
-.btn-action {
-  position: relative;
-  overflow: hidden;
-  transition: all 0.3s ease;
-}
-
-.btn-action .icon-action {
-  width: 16px;
-  height: 16px;
-  margin-right: 4px;
-  transition: all 0.3s ease;
-  filter: brightness(0) invert(1);
-}
-
-.btn-warning.btn-action:hover:not(:disabled) {
-  background: linear-gradient(135deg, #e67e22 0%, #d35400 100%);
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 4px 12px rgba(230, 126, 34, 0.4);
-}
-
-.btn-success.btn-action:hover:not(:disabled) {
-  background: linear-gradient(135deg, #229954 0%, #1e8449 100%);
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 4px 12px rgba(39, 174, 96, 0.4);
-}
-
-.btn-action:hover:not(:disabled) .icon-action {
-  transform: rotate(15deg) scale(1.1);
-}
-
-.btn-action:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
-}
-
-.btn-action:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-action:disabled .icon-action {
-  opacity: 0.6;
-}
-
-.btn-danger.btn-action:hover:not(:disabled) {
-  background: linear-gradient(135deg, #c0392b 0%, #a93226 100%);
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 4px 12px rgba(231, 76, 60, 0.4);
-}
-
-/* Modal Styles */
+/* Modals */
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  animation: fadeIn 0.2s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 .modal {
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  background: #ffffff;
+  border-radius: 12px;
   max-width: 500px;
-  width: 90%;
-  animation: slideUp 0.3s ease;
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(20px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
+  width: 92%;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
 }
 
 .modal-header {
@@ -1817,329 +1559,161 @@ async function retryConnection() {
   justify-content: space-between;
   align-items: center;
   padding: 16px 20px;
-  border-bottom: 1px solid #e8eaed;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .modal-header h3 {
   margin: 0;
-  font-size: 1.1rem;
-  color: #2c3e50;
+  font-size: 1.05rem;
+  color: #0f172a;
 }
 
 .modal-body {
   padding: 20px;
 }
 
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 16px 20px;
-  border-top: 1px solid #e8eaed;
-  background: #f8f9fa;
+.modal-context {
+  margin: 0 0 12px 0;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
 }
 
 .form-label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-weight: 600;
-  color: #2c3e50;
-  font-size: 0.9rem;
+  font-size: 13px;
+  color: #334155;
 }
 
-.warning-text {
-  font-size: 1rem;
-  color: #e74c3c;
+.form-control {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-family: inherit;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.warning-text { color: #dc2626; font-weight: 600; margin: 0 0 6px 0; }
+.warning-subtext { color: #64748b; font-size: 13px; margin: 0; }
+
+/* Pagination */
+.pagination-wrapper {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 18px;
+  padding: 14px 18px;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pagination-showing {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.pagination-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pagination-nav-btn,
+.pagination-page-btn {
+  padding: 6px 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #334155;
+  cursor: pointer;
+}
+
+.pagination-page-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
   font-weight: 600;
-  margin: 0 0 8px 0;
 }
 
-.warning-subtext {
-  font-size: 0.9rem;
-  color: #7f8c8d;
-  margin: 0;
+.pagination-nav-btn:disabled,
+.pagination-page-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-/* Icon placeholders */
-.icon-alert::before { content: '⚠'; }
-.icon-check::before { content: '✓'; }
-.icon-check-circle::before { content: '✅'; }
-
-/* Responsive Design */
-@media (max-width: 1024px) {
-  .incident-stats {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.pagination-pages {
+  display: flex;
+  gap: 4px;
 }
 
-@media (max-width: 768px) {
-  .incidents {
-    padding: 1rem;
-    padding-top: 5rem;
-  }
-  .incidents-list {
-    max-width: 100%;
-  }
-  .list-header { display: none }
+.pagination-perpage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #64748b;
+}
 
-  /* Stack each row vertically and show key fields */
-  .incidents-list.view-list .incident-card {
-    display: block;
-    padding: 0; /* card inner padding handled below */
-    border-bottom: none;
-    background: transparent;
-    border-radius: 0;
-    margin-bottom: 0;
-  }
+.perpage-select {
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+}
 
-  .list-row { display: block }
-  .list-row .name { display: block; margin-bottom: 8px; font-weight: 700; font-size: 1rem }
-  .list-row .status { display: inline-block; margin-right: 8px }
-  .list-row .datetime { display: block; color: #7f8c8d; margin-top: 6px; font-size: 0.92rem }
-  .list-row .message { display: block; margin-top: 8px; color: #34495e; line-height: 1.4 }
-
-  /* Wrap each incident in a subtle card for mobile */
-  .incidents-list.view-list .incident-card > .list-row {
-    background: #ffffff;
-    border-radius: 10px;
-    box-shadow: 0 6px 16px rgba(15,23,36,0.04);
-    padding: 12px;
-    margin: 0 0 12px 0;
+@media (max-width: 1100px) {
+  .summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .list-row .actions { margin-top: 8px; display: flex; gap: 8px }
-
-  /* Button layout: stack and stretch for easy tapping on mobile */
-  .list-row .actions .btn {
-    flex: 1 1 auto;
-    white-space: normal;
-    text-align: center;
-    min-width: 0;
+  .list-header {
+    display: none;
   }
-
-  /* Ensure action buttons have a sensible minimum width so labels fit */
-  .list-row .actions .btn-sm {
-    min-width: 112px;
-    padding: 8px 12px;
-  }
-  
-  .pagination-wrapper {
-    flex-direction: column;
-    gap: 12px;
-    margin-top: 16px;
-  }
-  
-  .pagination-left {
-    order: 2;
-    width: 100%;
-    justify-content: center;
-  }
-  
-  .pagination-right {
-    order: 1;
-    width: 100%;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-  
-  .pagination-nav-btn {
-    flex: 0 0 auto;
-  }
-  
-  .pagination-pages {
-    flex: 1;
-    justify-content: center;
-  }
-  
-  .page-header {
-    padding: 1rem;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
-    background: #fff;
-    border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(15,23,36,0.04);
-    padding-top: 1.25rem;
-    padding-bottom: 1.25rem;
-  }
-  
-  .page-header h1 {
-    text-align: center;
-    margin-bottom: 0.5rem;
-  }
-  
-  .header-actions {
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-  
-  .filter-group {
-    min-width: auto;
-    flex: 1;
-  }
-  
-  .incident-card {
-    padding: 1.25rem;
-  }
-  
-  .incident-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
-  }
-  
-  .incident-actions {
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  
-  .incident-actions .btn {
-    width: 100%;
-    justify-content: center;
-  }
-  
-  .incident-stats {
+  .list-row {
     grid-template-columns: 1fr;
-    gap: 0.75rem;
+    gap: 10px;
   }
-  
-  .add-note-form {
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-  
-  .add-note-form textarea {
-    min-height: 80px;
-  }
-  
-  .add-note-form .btn {
-    width: 100%;
-  }
-  
-  .pagination-wrapper {
-    margin-top: 16px;
-    padding: 12px 0;
-  }
-  
-  .pagination-container {
-    flex-direction: column;
-    gap: 12px;
-  }
-  
-  .pagination-btn {
-    width: 100%;
-    justify-content: center;
-  }
-  
-  .pagination-pages {
-    order: -1;
-  }
-  
-  .pagination-info {
-    order: -2;
-    padding: 8px 12px;
-    background: #f8f9fa;
-    border-radius: 6px;
-    width: 100%;
-    justify-content: center;
-  }
-  
-  .pagination-perpage {
-    width: 100%;
-    justify-content: center;
-    padding-left: 0;
-    border-left: none;
-    border-top: 1px solid #e8eaed;
-    padding-top: 12px;
+  .col-actions {
+    justify-content: flex-start;
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .incidents {
-    padding: 0.75rem;
+    padding: 14px;
+    padding-top: 4.5rem;
   }
-  
-  .page-header {
-    padding: 1rem;
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  
-  .page-header h1 {
-    font-size: 1.5rem;
+  .incidents-grid.view-card {
+    grid-template-columns: 1fr;
   }
-  
-  .incident-card {
-    padding: 1rem;
-  }
-  
-  .incident-title {
-    font-size: 1rem;
-  }
-  
-  .incident-meta {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-  }
-  
-  .status-badge {
-    font-size: 0.7rem;
-    padding: 0.25rem 0.625rem;
-  }
-  
-  .timeline-item {
-    padding-left: 1.5rem;
-  }
-  
-  .timeline-item::before {
-    left: 0.25rem;
-    width: 0.5rem;
-    height: 0.5rem;
-  }
-  
-  .timeline-item::after {
-    left: 0.5rem;
-  }
-  
-  .note-item {
-    padding: 0.875rem;
-  }
-  
-  .btn-sm {
-    padding: 0.375rem 0.75rem;
-    font-size: 0.75rem;
-  }
-}
-
-/* Ensure list view on small screens: force list-row appearance (not card) */
-@media (max-width: 768px) {
-  .incidents-list.view-list .incident-card {
-    display: block !important;
-    padding: 8px 12px !important;
-    box-shadow: none !important;
-    border-left-width: 0 !important;
-    border-bottom: 1px solid #eef1f3 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    margin-bottom: 0 !important;
-  }
-
-  .incidents-list.view-list .list-row {
-    display: block !important;
-    padding: 0 !important;
-  }
-
-  .list-row .name { display: block !important; margin-bottom: 6px; font-weight: 700 }
-  .list-row .status { display: inline-block !important; margin-right: 8px }
-  .list-row .datetime { display: block !important; color: #7f8c8d; margin-top: 6px }
-  .list-row .message { display: block !important; margin-top: 6px; color: #34495e }
-
-  .list-row .actions {
-    margin-top: 8px !important;
-    display: flex !important;
-    gap: 8px !important;
-    justify-content: flex-start !important;
-    flex-wrap: wrap !important;
-  }
-
-  .list-row .actions .btn-sm { min-width: 120px !important }
 }
 </style>

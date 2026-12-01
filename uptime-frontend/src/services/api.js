@@ -124,10 +124,10 @@ export default {
     getById: (id) => api.get(`/incidents/${id}`),
     update: (id, data) => api.put(`/incidents/${id}`, data),
     markPending: (id, data = {}) => api.post(`/incidents/${id}/pending`, data),
-    markResolved: (id, data = {}) => api.post(`/incidents/${id}/resolved`, data),
+    markResolved: (id, data = {}) => api.post(`/incidents/${id}/resolve`, data),
     acknowledge: (id, data = {}) => api.post(`/incidents/${id}/acknowledge`, data),
     resolve: (id, data = {}) => api.post(`/incidents/${id}/resolve`, data),
-    reopen: (id) => api.post(`/incidents/${id}/reopen`),
+    reopen: (id, data = {}) => api.post(`/incidents/${id}/reopen`, data),
     addNote: (id, data) => api.post(`/incidents/${id}/notes`, data),
     delete: (id) => api.delete(`/incidents/${id}`)
   },
