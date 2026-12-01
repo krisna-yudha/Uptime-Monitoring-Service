@@ -429,164 +429,164 @@ class SendNotification implements ShouldQueue
         $lines = [];
 
         if ($this->type === 'down') {
-            $lines[] = "🚨 <b>MONITOR DOWN ALERT</b>";
-            $lines[] = "━━━━━━━━━━━━━━━━━━━━━━";
-            $lines[] = "🖥️ <b>Service:</b> {$monitorName}";
+            $lines[] = "🔴 <b>MONITOR DOWN ALERT</b>";
+            $lines[] = "───────────────";
+            $lines[] = "<b>Service:</b> {$monitorName}";
             if ($group) {
-                $lines[] = "📂 <b>Group:</b> {$group}";
+                $lines[] = "<b>Group:</b> {$group}";
             }
-            $lines[] = "🎯 <b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "🔧 <b>Tipe:</b> {$type}" . ($priority ? " | 🏷️ <b>Prioritas:</b> {$priority}" : "");
+            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
+            $lines[] = "<b>Tipe:</b> {$type}" . ($priority ? " | <b>Prioritas:</b> {$priority}" : "");
             $lines[] = "";
-            $lines[] = "📊 <b>Detail Gangguan:</b>";
-            $lines[] = "• <b>Status:</b> 🔴 DOWN ({$ctx['consecutive_failures']}x gagal beruntun)";
+            $lines[] = "<b>Detail Gangguan</b>";
+            $lines[] = "• Status: <b>DOWN</b> ({$ctx['consecutive_failures']}x gagal beruntun)";
             if ($ctx['http_status']) {
-                $lines[] = "• <b>HTTP Status:</b> <code>{$e($ctx['http_status_text'])}</code>";
+                $lines[] = "• HTTP Status: <code>{$e($ctx['http_status_text'])}</code>";
             }
             if ($ctx['latency_ms'] !== null) {
-                $lines[] = "• <b>Response Time:</b> {$ctx['latency_ms']} ms";
+                $lines[] = "• Response Time: {$ctx['latency_ms']} ms";
             }
-            $lines[] = "• <b>Mulai Gangguan:</b> " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• <b>Waktu Cek:</b> " . $ctx['checked_at']->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Mulai Gangguan: " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Waktu Cek: " . $ctx['checked_at']->format('d M Y, H:i:s') . " WIB";
             if ($incidentId) {
                 $incStatus = strtoupper((string) ($incident->status ?? 'open'));
-                $lines[] = "• <b>Incident:</b> <code>#{$incidentId}</code> ({$e($incStatus)})";
+                $lines[] = "• Incident: <code>#{$incidentId}</code> ({$e($incStatus)})";
             }
             if ($ctx['uptime_24h'] !== null) {
                 $upChecks = $ctx['checks_24h_total'] - $ctx['checks_24h_down'];
-                $lines[] = "• <b>Uptime 24 Jam:</b> {$ctx['uptime_24h']}% ({$upChecks}/{$ctx['checks_24h_total']} cek OK)";
+                $lines[] = "• Uptime 24 Jam: {$ctx['uptime_24h']}% ({$upChecks}/{$ctx['checks_24h_total']} cek OK)";
             }
-            $lines[] = "• <b>Konfigurasi Cek:</b> Interval {$interval} | Timeout {$timeout}";
+            $lines[] = "• Konfigurasi Cek: Interval {$interval} | Timeout {$timeout}";
 
             if (!empty($ctx['error_message'])) {
                 $err = $e(Str::limit(trim($ctx['error_message']), 380));
                 $lines[] = "";
-                $lines[] = "❗ <b>Penyebab / Pesan Error:</b>";
+                $lines[] = "<b>Penyebab / Pesan Error</b>";
                 $lines[] = "<pre>{$err}</pre>";
             }
 
             $lines[] = "";
-            $lines[] = "💡 <i>Gunakan</i> <code>/incidents open</code> <i>atau cek dashboard untuk tindak lanjut.</i>";
+            $lines[] = "<i>Gunakan</i> <code>/incidents open</code> <i>atau tombol di bawah untuk cek detail.</i>";
         } elseif ($this->type === 'critical_down') {
             $estMinutes = $this->calculateDowntimeDuration();
-            $lines[] = "🆘 <b>CRITICAL SERVICE OUTAGE</b> 🆘";
-            $lines[] = "⚠️ <i>Membutuhkan penanganan segera!</i>";
-            $lines[] = "━━━━━━━━━━━━━━━━━━━━━━";
-            $lines[] = "🖥️ <b>Service:</b> {$monitorName}";
+            $lines[] = "🔴 <b>CRITICAL SERVICE OUTAGE</b>";
+            $lines[] = "<i>Membutuhkan penanganan segera</i>";
+            $lines[] = "───────────────";
+            $lines[] = "<b>Service:</b> {$monitorName}";
             if ($group) {
-                $lines[] = "📂 <b>Group:</b> {$group}";
+                $lines[] = "<b>Group:</b> {$group}";
             }
-            $lines[] = "🎯 <b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "🔧 <b>Tipe:</b> {$type}" . ($priority ? " | 🏷️ <b>Prioritas:</b> {$priority}" : "");
+            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
+            $lines[] = "<b>Tipe:</b> {$type}" . ($priority ? " | <b>Prioritas:</b> {$priority}" : "");
             $lines[] = "";
-            $lines[] = "📉 <b>Ringkasan Eskalasi:</b>";
-            $lines[] = "• <b>Status:</b> 🔴 DOWN <b>{$ctx['consecutive_failures']}x berturut-turut</b>";
-            $lines[] = "• <b>Durasi Berjalan:</b> {$ctx['duration_human']} (estimasi ~{$estMinutes} menit)";
+            $lines[] = "<b>Ringkasan Eskalasi</b>";
+            $lines[] = "• Status: <b>DOWN {$ctx['consecutive_failures']}x berturut-turut</b>";
+            $lines[] = "• Durasi Berjalan: {$ctx['duration_human']} (estimasi ~{$estMinutes} menit)";
             if ($ctx['http_status']) {
-                $lines[] = "• <b>HTTP Status:</b> <code>{$e($ctx['http_status_text'])}</code>";
+                $lines[] = "• HTTP Status: <code>{$e($ctx['http_status_text'])}</code>";
             }
             if ($ctx['latency_ms'] !== null) {
-                $lines[] = "• <b>Response Time:</b> {$ctx['latency_ms']} ms";
+                $lines[] = "• Response Time: {$ctx['latency_ms']} ms";
             }
-            $lines[] = "• <b>Mulai Gangguan:</b> " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• <b>Alert Dibuat:</b> " . now()->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Mulai Gangguan: " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Alert Dibuat: " . now()->format('d M Y, H:i:s') . " WIB";
             if ($incidentId) {
                 $incStatus = strtoupper((string) ($incident->status ?? 'pending'));
-                $lines[] = "• <b>Incident:</b> <code>#{$incidentId}</code> ({$e($incStatus)})";
+                $lines[] = "• Incident: <code>#{$incidentId}</code> ({$e($incStatus)})";
             }
             if ($ctx['uptime_24h'] !== null) {
-                $lines[] = "• <b>Uptime 24 Jam:</b> {$ctx['uptime_24h']}% ({$ctx['checks_24h_down']}x gagal)";
+                $lines[] = "• Uptime 24 Jam: {$ctx['uptime_24h']}% ({$ctx['checks_24h_down']}x gagal)";
             }
 
             if (!empty($ctx['error_message'])) {
                 $err = $e(Str::limit(trim($ctx['error_message']), 380));
                 $lines[] = "";
-                $lines[] = "❗ <b>Error Terakhir:</b>";
+                $lines[] = "<b>Error Terakhir</b>";
                 $lines[] = "<pre>{$err}</pre>";
             }
 
             $lines[] = "";
-            $lines[] = "🚨 <b>Tindakan:</b> Segera periksa server, log aplikasi, atau koneksi jaringan target.";
+            $lines[] = "<b>Tindakan:</b> Segera periksa server, log aplikasi, atau koneksi jaringan target.";
         } elseif ($this->type === 'up') {
-            $lines[] = "✅ <b>MONITOR RECOVERED (UP)</b>";
-            $lines[] = "━━━━━━━━━━━━━━━━━━━━━━";
-            $lines[] = "🖥️ <b>Service:</b> {$monitorName}";
+            $lines[] = "🟢 <b>MONITOR RECOVERED (UP)</b>";
+            $lines[] = "───────────────";
+            $lines[] = "<b>Service:</b> {$monitorName}";
             if ($group) {
-                $lines[] = "📂 <b>Group:</b> {$group}";
+                $lines[] = "<b>Group:</b> {$group}";
             }
-            $lines[] = "🎯 <b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "🔧 <b>Tipe:</b> {$type}" . ($priority ? " | 🏷️ <b>Prioritas:</b> {$priority}" : "");
+            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
+            $lines[] = "<b>Tipe:</b> {$type}" . ($priority ? " | <b>Prioritas:</b> {$priority}" : "");
             $lines[] = "";
-            $lines[] = "📊 <b>Ringkasan Pemulihan:</b>";
-            $lines[] = "• <b>Status Saat Ini:</b> 🟢 UP";
+            $lines[] = "<b>Ringkasan Pemulihan</b>";
+            $lines[] = "• Status Saat Ini: <b>UP</b>";
             if ($ctx['http_status']) {
-                $lines[] = "• <b>HTTP Status:</b> <code>{$e($ctx['http_status_text'])}</code>";
+                $lines[] = "• HTTP Status: <code>{$e($ctx['http_status_text'])}</code>";
             }
             if ($ctx['latency_ms'] !== null) {
-                $lines[] = "• <b>Response Time:</b> {$ctx['latency_ms']} ms";
+                $lines[] = "• Response Time: {$ctx['latency_ms']} ms";
             }
-            $lines[] = "• <b>Mulai Gangguan:</b> " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• <b>Pulih Pada:</b> " . $ctx['ended_at']->format('d M Y, H:i:s') . " WIB";
-            $lines[] = "• <b>Total Downtime:</b> <b>{$ctx['duration_human']}</b>";
+            $lines[] = "• Mulai Gangguan: " . $ctx['started_at']->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Pulih Pada: " . $ctx['ended_at']->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "• Total Downtime: <b>{$ctx['duration_human']}</b>";
             if ($incidentId) {
-                $lines[] = "• <b>Incident:</b> <code>#{$incidentId}</code> (SELESAI)";
+                $lines[] = "• Incident: <code>#{$incidentId}</code> (SELESAI)";
             }
             if ($incident && $incident->acknowledged_by) {
-                $lines[] = "• <b>Ditangani Oleh:</b> {$e($incident->acknowledged_by)}";
+                $lines[] = "• Ditangani Oleh: {$e($incident->acknowledged_by)}";
             }
             if ($ctx['uptime_24h'] !== null) {
-                $lines[] = "• <b>Uptime 24 Jam:</b> {$ctx['uptime_24h']}%";
+                $lines[] = "• Uptime 24 Jam: {$ctx['uptime_24h']}%";
             }
 
             if ($incident && !empty($incident->description)) {
                 $desc = $e(Str::limit(trim($incident->description), 260));
                 $lines[] = "";
-                $lines[] = "📝 <b>Ringkasan Insiden Sebelumnya:</b>";
+                $lines[] = "<b>Ringkasan Insiden Sebelumnya</b>";
                 $lines[] = "<i>{$desc}</i>";
             }
         } elseif ($this->type === 'validation_failed') {
             $reason = $e(Str::limit($this->customMessage ?: ($ctx['error_message'] ?: 'Validasi layanan gagal'), 400));
-            $lines[] = "⚠️ <b>MONITOR VALIDATION FAILED</b>";
-            $lines[] = "━━━━━━━━━━━━━━━━━━━━━━";
-            $lines[] = "🖥️ <b>Service:</b> {$monitorName}";
+            $lines[] = "🟡 <b>MONITOR VALIDATION FAILED</b>";
+            $lines[] = "───────────────";
+            $lines[] = "<b>Service:</b> {$monitorName}";
             if ($group) {
-                $lines[] = "📂 <b>Group:</b> {$group}";
+                $lines[] = "<b>Group:</b> {$group}";
             }
-            $lines[] = "🎯 <b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "🔧 <b>Tipe:</b> {$type}";
+            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
+            $lines[] = "<b>Tipe:</b> {$type}";
             if ($incidentId) {
-                $lines[] = "🆔 <b>Incident:</b> <code>#{$incidentId}</code>";
+                $lines[] = "<b>Incident:</b> <code>#{$incidentId}</code>";
             }
-            $lines[] = "⏰ <b>Waktu:</b> " . now()->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "<b>Waktu:</b> " . now()->format('d M Y, H:i:s') . " WIB";
             $lines[] = "";
-            $lines[] = "❗ <b>Alasan:</b>";
+            $lines[] = "<b>Alasan</b>";
             $lines[] = "<pre>{$reason}</pre>";
         } else {
             // Test notification
             $liveStatus = $this->monitor->last_status ? strtoupper($this->monitor->last_status) : 'UNKNOWN';
-            $lines[] = "🧪 <b>TEST NOTIFICATION</b>";
-            $lines[] = "━━━━━━━━━━━━━━━━━━━━━━";
-            $lines[] = "🖥️ <b>Monitor:</b> {$monitorName}";
+            $lines[] = "<b>TEST NOTIFICATION</b>";
+            $lines[] = "───────────────";
+            $lines[] = "<b>Monitor:</b> {$monitorName}";
             if ($group) {
-                $lines[] = "📂 <b>Group:</b> {$group}";
+                $lines[] = "<b>Group:</b> {$group}";
             }
-            $lines[] = "🎯 <b>Target:</b> <code>{$targetDisplay}</code>";
-            $lines[] = "🔧 <b>Tipe:</b> {$type} | 📡 <b>Status Live:</b> {$e($liveStatus)}";
+            $lines[] = "<b>Target:</b> <code>{$targetDisplay}</code>";
+            $lines[] = "<b>Tipe:</b> {$type} | <b>Status Live:</b> {$e($liveStatus)}";
             if ($channel) {
-                $lines[] = "📣 <b>Channel:</b> {$e($channel->name)}";
+                $lines[] = "<b>Channel:</b> {$e($channel->name)}";
             }
-            $lines[] = "⏰ <b>Waktu Test:</b> " . now()->format('d M Y, H:i:s') . " WIB";
+            $lines[] = "<b>Waktu Test:</b> " . now()->format('d M Y, H:i:s') . " WIB";
             $lines[] = "";
-            $lines[] = "✅ Konfigurasi notifikasi Telegram berfungsi dengan baik!";
+            $lines[] = "Konfigurasi notifikasi Telegram berfungsi dengan baik.";
         }
 
         if ($ctx['frontend_url'] && $incidentId) {
             $incUrl = rtrim($ctx['frontend_url'], '/') . "/incidents/{$incidentId}";
             if ($this->isPublicHttpUrl($incUrl)) {
                 $lines[] = "";
-                $lines[] = "🔗 <a href=\"{$e($incUrl)}\">Buka Detail Insiden #{$incidentId}</a>";
+                $lines[] = "<a href=\"{$e($incUrl)}\">Buka Detail Insiden #{$incidentId} di Dashboard</a>";
             } else {
-                $lines[] = "🔗 <b>Dashboard Insiden:</b> <code>{$e($incUrl)}</code>";
+                $lines[] = "<b>Dashboard Insiden:</b> <code>{$e($incUrl)}</code>";
             }
         }
 
@@ -604,18 +604,20 @@ class SendNotification implements ShouldQueue
         if ($ctx['frontend_url'] && $incidentId) {
             $incUrl = rtrim($ctx['frontend_url'], '/') . "/incidents/{$incidentId}";
             if ($this->isPublicHttpUrl($incUrl)) {
-                $buttons[] = ['text' => "🔍 Detail Insiden #{$incidentId}", 'url' => $incUrl];
+                $buttons[] = ['text' => "Detail Insiden #{$incidentId}", 'url' => $incUrl];
             }
         }
 
         if ($this->monitor->target && $this->isPublicHttpUrl($this->monitor->target)) {
-            $buttons[] = ['text' => '🌐 Buka Target', 'url' => $this->monitor->target];
+            $buttons[] = ['text' => 'Buka Target', 'url' => $this->monitor->target];
         }
 
-        $actionRow = [
-            ['text' => '🚨 Incidents Open', 'callback_data' => 'incidents:open'],
-            ['text' => '📊 Status Sistem', 'callback_data' => 'status'],
-        ];
+        $actionRow = [];
+        if ($this->monitor->exists) {
+            $actionRow[] = ['text' => 'Detail Monitor', 'callback_data' => "monitor:{$this->monitor->id}"];
+        }
+        $actionRow[] = ['text' => 'Incidents Open', 'callback_data' => 'incidents:open'];
+        $actionRow[] = ['text' => 'Status Sistem', 'callback_data' => 'status'];
 
         $rows = [];
         if (!empty($buttons)) {

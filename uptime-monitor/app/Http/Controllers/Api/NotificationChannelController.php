@@ -262,17 +262,17 @@ class NotificationChannelController extends Controller
         $env = $e(strtoupper((string) config('app.env', 'production')));
         $nowFormatted = now()->format('d M Y, H:i:s') . ' WIB';
 
-        $telegramHtml = "🧪 <b>TEST NOTIFIKASI TELEGRAM</b>\n" .
-            "━━━━━━━━━━━━━━━━━━━━━━\n" .
-            "🏷️ <b>Channel:</b> {$e($channel->name)} (<code>#{$channel->id}</code>)\n" .
-            "🆔 <b>Chat ID:</b> <code>{$e((string) $chatId)}</code>\n" .
-            "⚙️ <b>Sistem:</b> {$appName} ({$env})\n" .
-            "⏰ <b>Waktu Test:</b> {$nowFormatted}\n\n" .
-            "📋 <b>Jenis Alert Aktif:</b>\n" .
-            "• 🚨 Monitor Down (beserta HTTP status, latency &amp; error)\n" .
-            "• 🆘 Critical Outage (eskalasi kegagalan beruntun)\n" .
-            "• ✅ Monitor Recovered (durasi downtime &amp; uptime 24 jam)\n\n" .
-            "✅ Koneksi bot Telegram berhasil dan siap menerima alert real-time!";
+        $telegramHtml = "<b>TEST NOTIFIKASI TELEGRAM</b>\n" .
+            "───────────────\n" .
+            "<b>Channel:</b> {$e($channel->name)} (<code>#{$channel->id}</code>)\n" .
+            "<b>Chat ID:</b> <code>{$e((string) $chatId)}</code>\n" .
+            "<b>Sistem:</b> {$appName} ({$env})\n" .
+            "<b>Waktu Test:</b> {$nowFormatted}\n\n" .
+            "<b>Jenis Alert Aktif</b>\n" .
+            "• Monitor Down (HTTP status, latency &amp; pesan error)\n" .
+            "• Critical Outage (eskalasi kegagalan beruntun)\n" .
+            "• Monitor Recovered (durasi downtime &amp; uptime 24 jam)\n\n" .
+            "Koneksi bot Telegram berhasil dan siap menerima alert real-time.";
 
         $response = Http::withOptions([
             'verify' => false, // Disable SSL verification for local development
