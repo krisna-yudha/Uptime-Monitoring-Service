@@ -439,33 +439,45 @@ class NotificationChannelController extends Controller
             $botInfo = $botInfoResponse->json();
             $botUsername = $botInfo['result']['username'] ?? 'Unknown';
 
-            // Setup webhook - use webhook_url from request or smart detect from APP_URL
-            if ($request->has('webhook_url')) {
-                // Use webhook URL from frontend (auto-detected)
-                $webhookBaseUrl = $request->input('webhook_url');
-                Log::info('Using webhook URL from request', ['url' => $webhookBaseUrl]);
-            } else {
-                // Fallback: Smart detection from APP_URL
-                $appUrl = config('app.url');
-                
-                // If APP_URL contains "app.", replace with "api."
-                // Example: https://app.gentz.me -> https://api.gentz.me
-                if (strpos($appUrl, '://app.') !== false) {
-                    $webhookBaseUrl = str_replace('://app.', '://api.', $appUrl);
-                } else {
-                    $webhookBaseUrl = $appUrl;
-                }
-                
-                Log::info('Using smart-detected webhook URL', ['url' => $webhookBaseUrl]);
+            // Determine backend domain/URL from request, saved channel config, or smart APP_URL fallback
+            $rawWebhookBase = $request->input('webhook_url') ?: $request->input('domain');
+            if (empty($rawWebhookBase) && !empty($config['webhook_domain'])) {
+                $rawWebhookBase = $config['webhook_domain'];
             }
-            
-            $webhookUrl = rtrim($webhookBaseUrl, '/') . '/api/telegram/webhook';
-            
+            if (empty($rawWebhookBase)) {
+                $appUrl = config('app.url');
+                if (strpos($appUrl, '://app.') !== false) {
+                    $rawWebhookBase = str_replace('://app.', '://api.', $appUrl);
+                } else {
+                    $rawWebhookBase = $appUrl;
+                }
+            }
+
+            $webhookBaseUrl = $this->normalizeWebhookBaseUrl($rawWebhookBase);
+            if (empty($webhookBaseUrl) || !filter_var($webhookBaseUrl, FILTER_VALIDATE_URL)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Domain / URL backend tidak valid. Contoh: https://api.domainanda.com'
+                ], 422);
+            }
+
+            $parsedWebhook = parse_url($webhookBaseUrl);
+            $scheme = strtolower($parsedWebhook['scheme'] ?? '');
+            $host = strtolower($parsedWebhook['host'] ?? '');
+            if ($scheme !== 'https' || in_array($host, ['localhost', '127.0.0.1', '::1'], true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Webhook Telegram wajib menggunakan domain/DNS HTTPS publik (bukan http:// atau localhost). Contoh: https://api.domainanda.com'
+                ], 422);
+            }
+
+            $webhookUrl = $webhookBaseUrl . '/api/telegram/webhook';
+
             Log::info('Setting up Telegram webhook', [
                 'channel_id' => $notificationChannel->id,
                 'webhook_url' => $webhookUrl
             ]);
-            
+
             $webhookResponse = Http::withOptions(['verify' => false])
                 ->timeout(30)
                 ->post("https://api.telegram.org/bot{$botToken}/setWebhook", [
@@ -482,6 +494,11 @@ class NotificationChannelController extends Controller
                 ], 500);
             }
 
+            // Persist the configured backend domain quietly so toggle/edit keeps using it
+            $updatedConfig = is_array($config) ? $config : [];
+            $updatedConfig['webhook_domain'] = $webhookBaseUrl;
+            $notificationChannel->updateQuietly(['config' => $updatedConfig]);
+
             // Get webhook info to verify
             $webhookInfoResponse = Http::withOptions(['verify' => false])
                 ->timeout(10)
@@ -492,26 +509,29 @@ class NotificationChannelController extends Controller
             // Send confirmation message if chat_id is set
             if (!empty($chatId)) {
                 try {
-                    $message = "✅ *Bot Connected Successfully!*\n\n";
-                    $message .= "🤖 Bot: @{$botUsername}\n";
-                    $message .= "📍 Webhook: Configured\n";
-                    $message .= "🔗 URL: {$webhookUrl}\n\n";
-                    $message .= "📱 *Available Commands:*\n";
-                    $message .= "/start - Welcome message\n";
-                    $message .= "/status - Monitor status\n";
-                    $message .= "/incidents - Recent incidents\n";
-                    $message .= "/monitors - List all monitors\n";
-                    $message .= "/uptime - Uptime statistics\n";
+                    $e = fn (?string $val) => htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                    $message = "✅ <b>Bot Connected Successfully!</b>\n\n";
+                    $message .= "🤖 <b>Bot:</b> @" . $e($botUsername) . "\n";
+                    $message .= "🌐 <b>Backend:</b> <code>" . $e($webhookBaseUrl) . "</code>\n";
+                    $message .= "🔗 <b>Webhook:</b> <code>" . $e($webhookUrl) . "</code>\n\n";
+                    $message .= "📱 <b>Available Commands:</b>\n";
+                    $message .= "/start - Menu utama\n";
+                    $message .= "/status - Status monitor per group\n";
+                    $message .= "/incidents - Laporan insiden\n";
+                    $message .= "/monitors - Daftar monitor\n";
+                    $message .= "/groups - Daftar group monitor\n";
+                    $message .= "/uptime - Statistik uptime 24 jam\n";
                     $message .= "/ping - Health check\n";
-                    $message .= "/help - All commands\n\n";
-                    $message .= "🎉 *Commands are ready to use!*";
+                    $message .= "/help - Panduan perintah\n\n";
+                    $message .= "🎉 <b>Commands are ready to use!</b>";
 
                     Http::withOptions(['verify' => false])
                         ->timeout(10)
                         ->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
                             'chat_id' => $chatId,
                             'text' => $message,
-                            'parse_mode' => 'Markdown'
+                            'parse_mode' => 'HTML',
+                            'disable_web_page_preview' => true,
                         ]);
                 } catch (\Exception $e) {
                     // Ignore if message send fails
@@ -524,6 +544,7 @@ class NotificationChannelController extends Controller
                 'message' => 'Bot connected successfully! Commands are ready to use.',
                 'data' => [
                     'bot_username' => $botUsername,
+                    'webhook_domain' => $webhookBaseUrl,
                     'webhook_url' => $webhookInfo['url'] ?? $webhookUrl,
                     'webhook_set' => !empty($webhookInfo['url']),
                     'pending_updates' => $webhookInfo['pending_update_count'] ?? 0,
@@ -544,5 +565,23 @@ class NotificationChannelController extends Controller
                 'message' => 'Connection failed: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    private function normalizeWebhookBaseUrl(?string $raw): string
+    {
+        $url = trim((string) $raw);
+        if ($url === '') {
+            return '';
+        }
+
+        if (!preg_match('#^https?://#i', $url)) {
+            $url = 'https://' . ltrim($url, '/');
+        }
+
+        $url = rtrim($url, '/');
+        $url = preg_replace('#/api/telegram/webhook$#i', '', $url);
+        $url = preg_replace('#/api$#i', '', $url);
+
+        return rtrim((string) $url, '/');
     }
 }

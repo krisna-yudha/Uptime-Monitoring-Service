@@ -84,6 +84,20 @@
             />
           </div>
 
+          <div class="form-group">
+            <label for="telegram_webhook_domain">Backend Domain / DNS Webhook (Opsional)</label>
+            <input
+              id="telegram_webhook_domain"
+              v-model="form.telegram_webhook_domain"
+              type="text"
+              placeholder="https://api.domainanda.com"
+              class="form-control"
+            />
+            <small class="form-hint">
+              Domain/DNS HTTPS backend untuk inject webhook bot Telegram (bisa juga diisi lewat tombol Connect).
+            </small>
+          </div>
+
           <div class="telegram-help">
             <h4>How to get Chat ID:</h4>
             <ol>
@@ -271,7 +285,7 @@
           <div class="channel-header-right">
             <button
               v-if="channel.type === 'telegram'"
-              @click.stop="connectTelegram(channel.id)"
+              @click.stop="openConnectModal(channel)"
               :disabled="!channel.is_enabled"
               class="btn btn-connect btn-xs"
               title="Connect and setup webhook for bot commands"
@@ -291,6 +305,9 @@
           <div v-if="channel.type === 'telegram' && channel.config">
             <strong>Bot Token:</strong> {{ maskToken(channel.config.bot_token) }}<br>
             <strong>Chat ID:</strong> {{ channel.config.chat_id }}
+            <template v-if="channel.config.webhook_domain">
+              <br><strong>Backend DNS:</strong> <span class="webhook-domain-text">{{ channel.config.webhook_domain }}</span>
+            </template>
           </div>
           
           <div v-else-if="channel.type === 'discord' && channel.config">
@@ -350,6 +367,87 @@
     </div>
   </Transition>
 
+  <!-- Connect Telegram Modal (Input Domain / DNS Backend) -->
+  <div v-if="showConnectModal" class="connect-modal-backdrop" @click.self="closeConnectModal">
+    <div class="connect-modal" role="dialog" aria-modal="true" aria-labelledby="connect-modal-title">
+      <div class="connect-modal-header">
+        <div>
+          <h3 id="connect-modal-title">Hubungkan Bot Telegram</h3>
+          <p class="connect-modal-subtitle">
+            Masukkan domain atau DNS backend publik (HTTPS) untuk di-inject sebagai webhook bot.
+          </p>
+        </div>
+        <button type="button" class="connect-modal-close" @click="closeConnectModal" :disabled="connectingTelegram">×</button>
+      </div>
+
+      <form @submit.prevent="submitConnectTelegram" class="connect-modal-body">
+        <div v-if="connectTargetChannel" class="connect-channel-summary">
+          <div class="summary-row">
+            <span class="summary-label">Channel:</span>
+            <strong>{{ connectTargetChannel.name }}</strong>
+          </div>
+          <div class="summary-row">
+            <span class="summary-label">Chat ID:</span>
+            <code>{{ connectTargetChannel.config?.chat_id || '-' }}</code>
+          </div>
+        </div>
+
+        <div v-if="connectError" class="connect-error-box">
+          {{ connectError }}
+        </div>
+
+        <div class="form-group">
+          <label for="connect_backend_domain">Domain / DNS Backend *</label>
+          <input
+            id="connect_backend_domain"
+            v-model="connectDomain"
+            type="text"
+            placeholder="Contoh: https://api.domainanda.com atau api.domainanda.com"
+            required
+            class="form-control"
+            :disabled="connectingTelegram"
+          />
+          <div class="connect-quick-actions" v-if="detectedApiBaseUrl">
+            <button
+              type="button"
+              class="quick-fill-btn"
+              @click="connectDomain = detectedApiBaseUrl"
+              :disabled="connectingTelegram"
+            >
+              Gunakan URL API saat ini ({{ detectedApiBaseUrl }})
+            </button>
+          </div>
+        </div>
+
+        <div class="webhook-preview-box">
+          <span class="preview-label">URL Webhook yang akan di-inject ke Telegram:</span>
+          <code class="preview-url">{{ connectWebhookPreview || 'Masukkan domain backend terlebih dahulu...' }}</code>
+          <p v-if="connectUrlWarning" class="preview-warning">
+            {{ connectUrlWarning }}
+          </p>
+        </div>
+
+        <div class="connect-modal-footer">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            @click="closeConnectModal"
+            :disabled="connectingTelegram"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            class="btn btn-connect"
+            :disabled="connectingTelegram || !connectNormalizedBaseUrl"
+          >
+            {{ connectingTelegram ? 'Menghubungkan...' : 'Connect & Inject Webhook' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Mobile Action Sheet -->
   <div v-if="actionChannel" class="action-sheet-backdrop" @click.self="closeActionSheet">
     <div class="action-sheet">
@@ -379,8 +477,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import api from '../services/api'
+import { ref, computed, onMounted } from 'vue'
+import api, { getApiBaseUrl } from '../services/api'
 
 const loading = ref(true)
 const channels = ref([])
@@ -389,6 +487,14 @@ const editingChannel = ref(null)
 const submitting = ref(false)
 const testing = ref(false)
 const actionChannel = ref(null)
+
+// Connect Telegram modal state
+const showConnectModal = ref(false)
+const connectTargetChannel = ref(null)
+const connectDomain = ref('')
+const connectingTelegram = ref(false)
+const connectError = ref('')
+const detectedApiBaseUrl = getApiBaseUrl()
 
 // Custom notification popup
 const showNotification = ref(false)
@@ -403,6 +509,7 @@ const form = ref({
   // Telegram
   telegram_bot_token: '',
   telegram_chat_id: '',
+  telegram_webhook_domain: '',
   
   // Discord
   discord_webhook_url: '',
@@ -416,6 +523,37 @@ const form = ref({
   webhook_method: 'POST',
   webhook_headers: '',
   webhook_payload: ''
+})
+
+function normalizeBackendDomain(raw) {
+  let val = String(raw || '').trim()
+  if (!val) return ''
+  if (!/^https?:\/\//i.test(val)) {
+    val = `https://${val.replace(/^\/+/, '')}`
+  }
+  val = val.replace(/\/+$/, '')
+  val = val.replace(/\/api\/telegram\/webhook$/i, '')
+  val = val.replace(/\/api$/i, '')
+  return val.replace(/\/+$/, '')
+}
+
+const connectNormalizedBaseUrl = computed(() => normalizeBackendDomain(connectDomain.value))
+
+const connectWebhookPreview = computed(() => {
+  if (!connectNormalizedBaseUrl.value) return ''
+  return `${connectNormalizedBaseUrl.value}/api/telegram/webhook`
+})
+
+const connectUrlWarning = computed(() => {
+  const url = connectNormalizedBaseUrl.value
+  if (!url) return ''
+  if (/^http:\/\//i.test(url)) {
+    return 'Perhatian: Telegram Webhook mewajibkan protokol HTTPS (bukan http://).'
+  }
+  if (/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url)) {
+    return 'Perhatian: Telegram tidak dapat menjangkau localhost/127.0.0.1. Gunakan domain publik HTTPS (mis. Cloudflare Tunnel).'
+  }
+  return ''
 })
 
 onMounted(() => {
@@ -469,6 +607,7 @@ function editChannel(channel) {
     if (channel.type === 'telegram') {
       form.value.telegram_bot_token = channel.config.bot_token || ''
       form.value.telegram_chat_id = channel.config.chat_id || ''
+      form.value.telegram_webhook_domain = channel.config.webhook_domain || ''
     } else if (channel.type === 'discord') {
       form.value.discord_webhook_url = channel.config.webhook_url || ''
     } else if (channel.type === 'slack') {
@@ -506,6 +645,7 @@ function resetForm() {
     is_enabled: true,
     telegram_bot_token: '',
     telegram_chat_id: '',
+    telegram_webhook_domain: '',
     discord_webhook_url: '',
     slack_webhook_url: '',
     slack_channel: '',
@@ -527,6 +667,10 @@ async function submitForm() {
       config = {
         bot_token: form.value.telegram_bot_token,
         chat_id: form.value.telegram_chat_id
+      }
+      const normalizedDomain = normalizeBackendDomain(form.value.telegram_webhook_domain)
+      if (normalizedDomain) {
+        config.webhook_domain = normalizedDomain
       }
     } else if (form.value.type === 'discord') {
       config = {
@@ -762,50 +906,92 @@ function actionDelete() {
 
 function actionConnect() {
   if (!actionChannel.value) return
-  connectTelegram(actionChannel.value.id)
+  const target = actionChannel.value
   closeActionSheet()
+  openConnectModal(target)
 }
 
-async function connectTelegram(channelId) {
+function openConnectModal(channel) {
+  connectTargetChannel.value = channel
+  connectError.value = ''
+
+  const savedDomain = channel?.config?.webhook_domain
+  if (savedDomain) {
+    connectDomain.value = savedDomain
+  } else if (detectedApiBaseUrl && !/localhost|127\.0\.0\.1/i.test(detectedApiBaseUrl)) {
+    connectDomain.value = detectedApiBaseUrl
+  } else {
+    connectDomain.value = ''
+  }
+
+  showConnectModal.value = true
+}
+
+function closeConnectModal() {
+  if (connectingTelegram.value) return
+  showConnectModal.value = false
+  connectTargetChannel.value = null
+  connectError.value = ''
+}
+
+async function submitConnectTelegram() {
+  if (!connectTargetChannel.value) return
+
+  const webhookBaseUrl = connectNormalizedBaseUrl.value
+  if (!webhookBaseUrl) {
+    connectError.value = 'Silakan masukkan domain atau DNS backend terlebih dahulu.'
+    return
+  }
+
+  connectingTelegram.value = true
+  connectError.value = ''
+
   try {
-    showNotif('Connecting Telegram bot...', 'info')
-    
-    // Auto-detect API URL from current axios configuration
-    const apiModule = await import('../services/api')
-    const webhookBaseUrl = apiModule.getApiBaseUrl()
-    
-    const response = await api.notificationChannels.connect(channelId, {
+    showNotif('Menghubungkan bot Telegram...', 'info')
+
+    const response = await api.notificationChannels.connect(connectTargetChannel.value.id, {
       webhook_url: webhookBaseUrl
     })
-    
+
     if (response.data.success) {
       const data = response.data.data
-      
-      // Show success notification with key info
+
+      showConnectModal.value = false
+      connectTargetChannel.value = null
+
       const successMsg = `✅ Bot Connected Successfully!\n\nBot: @${data.bot_username || 'N/A'}\nWebhook: ${data.webhook_set ? 'Configured ✅' : 'Not set ❌'}\nCommands Ready: ${data.commands_ready ? 'Yes ✅' : 'No ❌'}`
-      
+
       showNotif(successMsg, 'success', true)
-      
-      // Show detailed modal with structured information
       showDetailedInfo(data)
-      
+
       await fetchChannels()
     } else {
-      showNotif(response.data.message || 'Failed to connect bot', 'error', true)
+      connectError.value = response.data.message || 'Gagal menghubungkan bot Telegram'
+      showNotif(connectError.value, 'error', true)
     }
   } catch (err) {
     console.error('Failed to connect Telegram bot:', err)
-    
-    let errorMessage = 'Failed to connect Telegram bot'
-    
+
+    let errorMessage = 'Gagal menghubungkan bot Telegram'
     if (err.response?.data?.message) {
       errorMessage = err.response.data.message
     } else if (err.message) {
       errorMessage = err.message
     }
-    
+
+    connectError.value = errorMessage
     showNotif(`❌ ${errorMessage}`, 'error', true)
+  } finally {
+    connectingTelegram.value = false
   }
+}
+
+function escapeHtmlText(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 function closeModal(modal) {
@@ -848,6 +1034,10 @@ function showDetailedInfo(data) {
               <div class="telegram-info-item">
                 <span class="label">Pending Updates:</span>
                 <span class="value">${data.pending_updates || 0}</span>
+              </div>
+              <div class="telegram-info-item" style="grid-column: 1 / -1;">
+                <span class="label">Webhook URL:</span>
+                <span class="value" style="word-break: break-all; font-family: monospace; font-size: 0.85rem;">${escapeHtmlText(data.webhook_url || 'N/A')}</span>
               </div>
             </div>
           </div>
@@ -2447,5 +2637,178 @@ textarea.form-control {
     padding: 0.875rem;
     font-size: 0.85rem;
   }
+}
+
+/* Connect Telegram Domain Modal */
+.webhook-domain-text {
+  font-family: monospace;
+  font-size: 0.82rem;
+  color: #4f46e5;
+  word-break: break-all;
+}
+
+.connect-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 3000;
+}
+
+.connect-modal {
+  width: 100%;
+  max-width: 520px;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+  border: 1px solid #e6e8f0;
+}
+
+.connect-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #ffffff;
+}
+
+.connect-modal-header h3 {
+  margin: 0 0 4px 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.connect-modal-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.4;
+}
+
+.connect-modal-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.connect-modal-close:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.connect-modal-body {
+  padding: 20px 24px 22px;
+}
+
+.connect-channel-summary {
+  background: #f8f9ff;
+  border: 1px solid #e6e8f0;
+  border-left: 4px solid #667eea;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #1f2937;
+}
+
+.summary-label {
+  color: #6b7280;
+  min-width: 68px;
+}
+
+.connect-error-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #ef4444;
+  color: #b91c1c;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  margin-bottom: 14px;
+}
+
+.connect-quick-actions {
+  margin-top: 8px;
+}
+
+.quick-fill-btn {
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.quick-fill-btn:hover:not(:disabled) {
+  background: #e0e7ff;
+}
+
+.webhook-preview-box {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 12px;
+}
+
+.preview-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.preview-url {
+  display: block;
+  font-family: monospace;
+  font-size: 0.84rem;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.preview-warning {
+  margin: 8px 0 0 0;
+  font-size: 0.8rem;
+  color: #b45309;
+  font-weight: 600;
+}
+
+.connect-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #eef0f6;
 }
 </style>

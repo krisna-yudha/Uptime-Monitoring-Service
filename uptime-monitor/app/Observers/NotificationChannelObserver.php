@@ -56,18 +56,25 @@ class NotificationChannelObserver
                 return;
             }
 
-            // Get webhook URL from APP_URL with smart detection
-            $appUrl = config('app.url');
-            
-            // Smart detection: if APP_URL contains "app.", replace with "api."
-            // Example: https://app.gentz.me -> https://api.gentz.me
-            if (strpos($appUrl, '://app.') !== false) {
-                $webhookBaseUrl = str_replace('://app.', '://api.', $appUrl);
+            // Prefer custom webhook_domain saved on channel config, fallback to APP_URL
+            if (!empty($config['webhook_domain'])) {
+                $rawBase = trim((string) $config['webhook_domain']);
+                if (!preg_match('#^https?://#i', $rawBase)) {
+                    $rawBase = 'https://' . ltrim($rawBase, '/');
+                }
+                $rawBase = preg_replace('#/api/telegram/webhook$#i', '', rtrim($rawBase, '/'));
+                $webhookBaseUrl = preg_replace('#/api$#i', '', rtrim((string) $rawBase, '/'));
             } else {
-                $webhookBaseUrl = $appUrl;
+                $appUrl = config('app.url');
+
+                if (strpos($appUrl, '://app.') !== false) {
+                    $webhookBaseUrl = str_replace('://app.', '://api.', $appUrl);
+                } else {
+                    $webhookBaseUrl = $appUrl;
+                }
             }
-            
-            $webhookUrl = rtrim($webhookBaseUrl, '/') . '/api/telegram/webhook';
+
+            $webhookUrl = rtrim((string) $webhookBaseUrl, '/') . '/api/telegram/webhook';
 
             // Skip if webhook URL is localhost (development without ngrok)
             if (strpos($webhookUrl, 'localhost') !== false && strpos($webhookUrl, 'https://') !== 0) {
@@ -141,11 +148,12 @@ class NotificationChannelObserver
         }
 
         try {
-            $message = "✅ *Bot Configuration Updated!*\n\n";
-            $message .= "Channel: *{$channelName}*\n";
+            $e = fn (?string $val) => htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $message = "✅ <b>Bot Configuration Updated!</b>\n\n";
+            $message .= "Channel: <b>" . $e($channelName) . "</b>\n";
             $message .= "Status: Active ✅\n";
             $message .= "Webhook: Configured automatically\n\n";
-            $message .= "📱 *Available Commands:*\n";
+            $message .= "📱 <b>Available Commands:</b>\n";
             $message .= "/start - Welcome message\n";
             $message .= "/status - Monitor status\n";
             $message .= "/incidents - Recent incidents\n";
@@ -160,7 +168,7 @@ class NotificationChannelObserver
                 ->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
                     'chat_id' => $chatId,
                     'text' => $message,
-                    'parse_mode' => 'Markdown'
+                    'parse_mode' => 'HTML'
                 ]);
 
             Log::info('Setup confirmation sent to Telegram', ['chat_id' => $chatId]);
